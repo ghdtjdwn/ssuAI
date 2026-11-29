@@ -110,7 +110,7 @@ Vitest, Testing Library, Playwright, axe-core, and Vercel.
 
 ## Local development and verification
 
-Use Node.js 20 (`.nvmrc`) and pnpm 10. The app can target the public ssuMCP deployment without a local backend.
+Use Node.js 24 (`.nvmrc`) and pnpm 10. The app can target the public ssuMCP deployment without a local backend.
 
 ```bash
 git clone https://github.com/ghdtjdwn/ssuAI.git

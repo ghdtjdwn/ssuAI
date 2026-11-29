@@ -107,7 +107,7 @@ Vitest, Testing Library, Playwright, axe-core와 Vercel이다.
 
 ## 로컬 실행과 검증
 
-Node.js 20(`.nvmrc`)과 pnpm 10을 사용한다. 로컬 backend 없이 공개 ssuMCP를 대상으로 실행할 수도 있다.
+Node.js 24(`.nvmrc`)과 pnpm 10을 사용한다. 로컬 backend 없이 공개 ssuMCP를 대상으로 실행할 수도 있다.
 
 ```bash
 git clone https://github.com/ghdtjdwn/ssuAI.git
