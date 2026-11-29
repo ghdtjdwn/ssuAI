@@ -157,7 +157,7 @@
     <text x="456" y="819" font-size="11" fill="#475569">repository event</text>
     <path d="M573 795 H665" fill="none" stroke="#2088ff" stroke-width="2" marker-end="url(#arrowBlue)"/>
     <text x="684" y="799" font-size="12.2" font-weight="700" fill="#0f172a">GitHub Actions</text>
-    <text x="684" y="817" font-size="10.7" fill="#475569">Node 20 · lint · typecheck · Vitest · build</text>
+    <text x="684" y="817" font-size="10.7" fill="#475569">Node 24 · lint · typecheck · Vitest · build</text>
     <path d="M573 815 C760 844 900 823 992 805" fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
     <path d="M1022 788 l13 23 h-26 z" fill="#111827"/>
     <text x="1050" y="804" font-size="12.2" font-weight="700" fill="#0f172a">Vercel preview / production</text>
