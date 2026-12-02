@@ -177,6 +177,28 @@ function signedClientIdentity(
   return { id, signature };
 }
 
+/**
+ * Coarse location of the visitor, from the geo headers the hosting platform sets at its edge
+ * (clients cannot supply them). Only country and city leave this function — never an IP address.
+ * ssuAgent records them on its access events (the shared access-event contract).
+ */
+export function visitorGeo(request: Request): { country?: string; city?: string } {
+  const country = request.headers.get("x-vercel-ip-country")?.trim().toUpperCase();
+  let city: string | undefined;
+  const rawCity = request.headers.get("x-vercel-ip-city");
+  if (rawCity) {
+    try {
+      city = decodeURIComponent(rawCity).trim();
+    } catch {
+      city = undefined;
+    }
+  }
+  return {
+    country: country && /^[A-Z]{2}$/.test(country) ? country : undefined,
+    city: city && /^[\p{L}\p{N} .'-]{1,64}$/u.test(city) ? city : undefined,
+  };
+}
+
 export async function proxyToAgent(path: string, request: Request): Promise<Response> {
   const key = process.env.AGENT_API_KEY?.trim();
   if (!key && process.env.VERCEL_ENV === "production") {
@@ -206,6 +228,11 @@ export async function proxyToAgent(path: string, request: Request): Promise<Resp
     }
     throw error;
   }
+  // The chat spends the operator's LLM budget, so it is for signed-in users. ssuAgent enforces the
+  // same rule; refusing here saves the round trip and gives the client a stable error to act on.
+  if (!serverPrincipal && process.env.AGENT_REQUIRE_LOGIN?.trim() === "true") {
+    return Response.json({ error: "login_required" }, { status: 401 });
+  }
   const body = stripAndInjectPrincipal(rawBody, serverPrincipal);
 
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -214,6 +241,10 @@ export async function proxyToAgent(path: string, request: Request): Promise<Resp
     const clientIdentity = signedClientIdentity(request, serverPrincipal, key);
     headers["X-Agent-Client-Id"] = clientIdentity.id;
     headers["X-Agent-Client-Signature"] = clientIdentity.signature;
+    // Sent only alongside the agent key, so ssuAgent can trust them as the proxy's.
+    const geo = visitorGeo(request);
+    if (geo.country) headers["X-Agent-Geo-Country"] = geo.country;
+    if (geo.city) headers["X-Agent-Geo-City"] = encodeURIComponent(geo.city);
   }
 
   let upstream: Response;
@@ -222,6 +253,10 @@ export async function proxyToAgent(path: string, request: Request): Promise<Resp
       method: request.method,
       headers,
       body,
+      // When the browser leaves mid-answer, stop the upstream turn too: ssuAgent runs one turn per
+      // user, so an orphaned turn would block the user's next message until it times out. Only the
+      // chat stream is cancellable — an approval in flight (/agent/resume) must run to completion.
+      signal: path === "/agent/stream" ? request.signal : undefined,
     });
   } catch {
     return new Response(`data: ${JSON.stringify({ type: "error", message: "ssuAgent unreachable" })}\n\n`, {

@@ -65,6 +65,21 @@ describe("AuthReturnPage", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("retries refresh once after a successful exchange when the first refresh joined a cold one", async () => {
+    // First login: the provider's mount-time refresh() is in flight without a cookie when the
+    // exchange finishes, so the page's refresh() joins it and gets false. A second call succeeds.
+    mockUseSearchParams.mockReturnValue(makeParams({ code: "fresh-code" }));
+    mockExchange.mockResolvedValue({ accessToken: "a", accessTtlSeconds: 900 });
+    refresh.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+    render(<AuthReturnPage />);
+
+    await waitFor(() => {
+      expect(replace).toHaveBeenCalledWith("/");
+    });
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
   it("recovers via the refresh fallback when the exchange fails but the cookie is already set", async () => {
     // Reloading /auth/return?code=<already-consumed> 401s on the exchange,
     // but the first exchange already set the refresh cookie — the user must
