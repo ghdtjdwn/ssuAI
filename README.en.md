@@ -35,6 +35,8 @@ data consistency; `ssuAgent` owns natural-language routing and conversation chec
 | Connected dashboard | Schedule, grades, graduation, chapel, scholarships, LMS, and loans | Access token stays in memory; refresh and provider sessions remain same-origin |
 | AI chat (u-SAINT signed-in users only) | Domain handoff, tool progress, and streamed answers. When signed out, the panel shows a login notice and disables the composer. A rejected approval request shows a guidance message (login expired, already handled) instead of the raw error | A server route injects the agent key and verified principal |
 | State changes | Seat actions and LMS exports | A `prepare` result is shown before user approval triggers `resume/confirm` |
+| MCP client library sign-in | The library sign-in page (`/mcp/auth/library`) that an MCP client such as Claude Desktop opens through `start_auth` | Credentials go only to ssuMCP and are not stored by this app |
+| Privacy notice | [`/privacy`](https://ssuai.vercel.app/privacy) (Korean): processed items, retention, overseas transfer. Linked from every page footer and the sign-in page | Static page |
 
 Home, academics, library, campus, and chat share a desktop sidebar and mobile bottom navigation.
 The design and accessibility decisions are recorded in the [UI redesign ADR](docs/adr/0010-ui-redesign.md)
@@ -157,9 +159,19 @@ To run the secret scan before each commit locally, install [gitleaks](https://gi
 register the pre-commit hook with `pnpm lefthook install` (`lefthook.yml`, `.gitleaks.toml`). This is optional;
 the gitleaks workflow in CI runs regardless.
 
-See [`.env.example`](.env.example) for public versus server-only variables. To restrict the chat to signed-in users, set `AGENT_REQUIRE_LOGIN=true` on the server; `/api/agent/*`
-requests without a verified user are then rejected with 401 `login_required` (`lib/server/agentProxy.ts`). Production proxy targets
+See [`.env.example`](.env.example) for public versus server-only variables. To restrict the chat to signed-in users, set `AGENT_REQUIRE_LOGIN=true` on the server (production does);
+`/api/agent/*` requests without a verified user are then rejected with 401 `login_required` (`lib/server/agentProxy.ts`). Production proxy targets
 and secrets must be verified with Vercel configuration; localhost defaults do not describe production.
+
+## Deployment and privacy
+
+- The app is deployed on Vercel. Production proxy targets and `AGENT_API_KEY` are server-only Vercel
+  environment variables.
+- The chat proxy forwards the visitor's country and city, as set by Vercel, to ssuAgent
+  (`X-Agent-Geo-*`). The raw IP address is not forwarded. ssuAgent uses the values in its access records.
+- What is stored about conversations and access, and for how long, is in ssuAgent's
+  [stored data document](https://github.com/ghdtjdwn/ssuAgent/blob/main/docs/privacy.md) (Korean). The
+  notice shown to users is the [privacy page](https://ssuai.vercel.app/privacy) (`app/privacy/page.tsx`).
 
 ## Documentation
 

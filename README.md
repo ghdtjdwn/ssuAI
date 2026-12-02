@@ -34,6 +34,8 @@ Next.js 애플리케이션이다. 브라우저에 비밀 값을 노출하지 않
 | 연결된 대시보드 | 시간표, 성적, 졸업요건, 채플, 장학, LMS 과제, 대출 | access token은 메모리, refresh와 provider session은 same-origin 경로 |
 | AI 챗봇 (u-SAINT 로그인 사용자 전용) | 도메인 handoff, 도구 진행 상태, 스트리밍 답변. 로그아웃 상태에서는 로그인 안내를 보이고 입력창을 비활성화한다. 승인 요청이 거절되면 원문 오류 대신 안내 문구(로그인 만료, 이미 처리됨)를 보여준다 | 서버 route가 agent key와 검증된 principal을 주입 |
 | 상태 변경 | 좌석 예약·반납, LMS 자료 내보내기 | `prepare` 결과를 보여준 뒤 사용자 승인으로만 `resume/confirm` |
+| MCP 클라이언트 도서관 연결 | Claude Desktop 같은 MCP 클라이언트가 `start_auth`로 연 도서관 로그인 화면(`/mcp/auth/library`) | 입력한 계정은 ssuMCP로만 전달되고 이 앱에 저장되지 않는다 |
+| 개인정보 처리방침 | 처리 항목·보존 기간·국외 이전을 담은 [`/privacy`](https://ssuai.vercel.app/privacy). 모든 화면 하단과 로그인 화면에서 연결한다 | 정적 페이지 |
 
 홈, 학사, 도서관, 캠퍼스, 챗봇은 데스크톱 사이드바와 모바일 하단 탐색을 공유한다. 디자인 결정과
 접근성 기준은 [UI redesign ADR](docs/adr/0010-ui-redesign.md)에 기록했다.
@@ -153,9 +155,18 @@ CI의 `pnpm audit:dependencies`(`pnpm audit --audit-level moderate`) 통과도 �
 gitleaks 워크플로는 이와 무관하게 실행된다.
 
 환경 변수와 server-only/public 구분은 [`.env.example`](.env.example)에 있다. 챗봇을 로그인 사용자로
-제한하려면 서버에 `AGENT_REQUIRE_LOGIN=true`를 설정한다. 검증된 사용자가 없는 `/api/agent/*` 요청은
-401 `login_required`로 거절된다(`lib/server/agentProxy.ts`). 운영 proxy target과
+제한하려면 서버에 `AGENT_REQUIRE_LOGIN=true`를 설정한다(운영은 켜져 있다). 검증된 사용자가 없는
+`/api/agent/*` 요청은 401 `login_required`로 거절된다(`lib/server/agentProxy.ts`). 운영 proxy target과
 secret 변경은 Vercel 설정과 함께 검증해야 하며, localhost 기본값으로 운영 구성을 추정하지 않는다.
+
+## 배포와 개인정보
+
+- 앱은 Vercel에 배포한다. 운영 proxy 대상과 `AGENT_API_KEY`는 Vercel의 server-only 환경 변수다.
+- 챗봇 proxy는 Vercel이 붙이는 접속 국가·도시를 ssuAgent에 함께 보낸다(`X-Agent-Geo-*`). IP 주소 원문은
+  보내지 않는다. 이 값은 ssuAgent의 접속 기록에 쓰인다.
+- 대화·접속 기록의 저장 범위와 보존 기간은 ssuAgent의
+  [저장하는 데이터 문서](https://github.com/ghdtjdwn/ssuAgent/blob/main/docs/privacy.md)에 있다. 이용자에게
+  공개한 내용은 [개인정보 처리방침](https://ssuai.vercel.app/privacy)(`app/privacy/page.tsx`)이다.
 
 ## 문서
 
