@@ -38,15 +38,14 @@ export default function AuthLoginPage() {
           로그인하지 않아도{" "}
           <Link href="/" className="font-semibold text-primary underline underline-offset-2">
             대시보드
-          </Link>{" "}
-          와
-          <Link
-            href="/chat"
-            className="ml-1 font-semibold text-primary underline underline-offset-2"
-          >
-            챗봇
-          </Link>{" "}
-          의 공개 기능 (학식, 기숙사, 시설, 도서관 좌석·도서) 은 그대로 쓸 수 있어요.
+          </Link>
+          의 공개 기능(학식, 기숙사, 시설, 도서관 좌석·도서)은 그대로 쓸 수 있어요. AI 챗봇은 로그인한 뒤
+          쓸 수 있어요.
+        </p>
+        <p className="mt-3 text-xs text-subtle">
+          <Link href="/privacy" className="underline underline-offset-2 hover:text-muted-foreground">
+            개인정보 처리방침
+          </Link>
         </p>
       </div>
     </main>
