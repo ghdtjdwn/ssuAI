@@ -1,0 +1,21 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import PrivacyPage from "./page";
+
+describe("PrivacyPage", () => {
+  it("states retention, overseas transfer and what is never stored", () => {
+    render(<PrivacyPage />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "개인정보 처리방침" })).toBeInTheDocument();
+    expect(screen.getAllByRole("cell", { name: "접속 기록" })).toHaveLength(2);
+    expect(screen.getAllByRole("cell", { name: "1년" })).toHaveLength(2);
+    expect(screen.getByText("Grafana Labs (Grafana Cloud)")).toBeInTheDocument();
+    expect(screen.getByText(/학번·이름이 포함된 접속 기록은 국내 서버에만 보관/)).toBeInTheDocument();
+    expect(screen.getByText(/학교 시스템 비밀번호/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "문의 남기기" })).toHaveAttribute(
+      "href",
+      "https://github.com/ghdtjdwn/ssuAI/issues",
+    );
+  });
+});
