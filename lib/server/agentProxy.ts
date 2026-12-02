@@ -227,6 +227,10 @@ export async function proxyToAgent(path: string, request: Request): Promise<Resp
       method: request.method,
       headers,
       body,
+      // When the browser leaves mid-answer, stop the upstream turn too: ssuAgent runs one turn per
+      // user, so an orphaned turn would block the user's next message until it times out. Only the
+      // chat stream is cancellable — an approval in flight (/agent/resume) must run to completion.
+      signal: path === "/agent/stream" ? request.signal : undefined,
     });
   } catch {
     return new Response(`data: ${JSON.stringify({ type: "error", message: "ssuAgent unreachable" })}\n\n`, {
