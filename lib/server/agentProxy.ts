@@ -177,6 +177,28 @@ function signedClientIdentity(
   return { id, signature };
 }
 
+/**
+ * Coarse location of the visitor, from the geo headers the hosting platform sets at its edge
+ * (clients cannot supply them). Only country and city leave this function — never an IP address.
+ * ssuAgent records them on its access events (the shared access-event contract).
+ */
+export function visitorGeo(request: Request): { country?: string; city?: string } {
+  const country = request.headers.get("x-vercel-ip-country")?.trim().toUpperCase();
+  let city: string | undefined;
+  const rawCity = request.headers.get("x-vercel-ip-city");
+  if (rawCity) {
+    try {
+      city = decodeURIComponent(rawCity).trim();
+    } catch {
+      city = undefined;
+    }
+  }
+  return {
+    country: country && /^[A-Z]{2}$/.test(country) ? country : undefined,
+    city: city && /^[\p{L}\p{N} .'-]{1,64}$/u.test(city) ? city : undefined,
+  };
+}
+
 export async function proxyToAgent(path: string, request: Request): Promise<Response> {
   const key = process.env.AGENT_API_KEY?.trim();
   if (!key && process.env.VERCEL_ENV === "production") {
@@ -219,6 +241,10 @@ export async function proxyToAgent(path: string, request: Request): Promise<Resp
     const clientIdentity = signedClientIdentity(request, serverPrincipal, key);
     headers["X-Agent-Client-Id"] = clientIdentity.id;
     headers["X-Agent-Client-Signature"] = clientIdentity.signature;
+    // Sent only alongside the agent key, so ssuAgent can trust them as the proxy's.
+    const geo = visitorGeo(request);
+    if (geo.country) headers["X-Agent-Geo-Country"] = geo.country;
+    if (geo.city) headers["X-Agent-Geo-City"] = encodeURIComponent(geo.city);
   }
 
   let upstream: Response;

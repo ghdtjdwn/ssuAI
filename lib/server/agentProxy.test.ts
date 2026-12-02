@@ -6,6 +6,7 @@ import {
   proxyToAgent,
   stripAndInjectPrincipal,
   validateAgentPayload,
+  visitorGeo,
 } from "./agentProxy";
 
 afterEach(() => {
@@ -262,6 +263,36 @@ describe("proxyToAgent", () => {
     controller.abort();
     expect(streamSignal.aborted).toBe(true);
     expect((fetchMock.mock.calls[1]?.[1] as RequestInit).signal).toBeUndefined();
+  });
+
+  it("forwards only the platform's coarse geo headers, and only with the agent key", async () => {
+    vi.stubEnv("AGENT_API_KEY", "shared-agent-key");
+    const fetchMock = stubFetchOnce();
+    const request = new Request("https://ssuai.example/api/agent/stream", {
+      method: "POST",
+      headers: {
+        "x-vercel-ip-country": "kr",
+        "x-vercel-ip-city": encodeURIComponent("Seoul"),
+        "x-forwarded-for": "203.0.113.9",
+        "X-Agent-Geo-Country": "US",
+      },
+      body: JSON.stringify({ message: "hi", thread_id: "t1" }),
+    });
+
+    await proxyToAgent("/agent/stream", request);
+
+    const sent = (fetchMock.mock.calls[0]?.[1] as RequestInit).headers as Record<string, string>;
+    expect(sent["X-Agent-Geo-Country"]).toBe("KR");
+    expect(sent["X-Agent-Geo-City"]).toBe("Seoul");
+    expect(JSON.stringify(sent)).not.toContain("203.0.113.9");
+  });
+
+  it("drops malformed geo values", () => {
+    const request = new Request("https://ssuai.example/", {
+      headers: { "x-vercel-ip-country": "KOR", "x-vercel-ip-city": "%E0%A4%A<script>" },
+    });
+
+    expect(visitorGeo(request)).toEqual({ country: undefined, city: undefined });
   });
 
   it("fails closed before any upstream call when the production proxy key is missing", async () => {
