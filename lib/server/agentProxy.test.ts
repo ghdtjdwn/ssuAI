@@ -246,6 +246,24 @@ describe("proxyToAgent", () => {
     expect(url).toBe("https://ssuagent.duckdns.org/agent/stream");
   });
 
+  it("cancels the upstream chat turn when the browser disconnects, but never an approval", async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      async () => new Response("data: {}\n\n", { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const controller = new AbortController();
+    const init = { method: "POST", body: JSON.stringify({ message: "hi" }), signal: controller.signal };
+
+    await proxyToAgent("/agent/stream", new Request("https://ssuai.example/api/agent/stream", init));
+    await proxyToAgent("/agent/resume", new Request("https://ssuai.example/api/agent/resume", init));
+
+    const streamSignal = (fetchMock.mock.calls[0]?.[1] as RequestInit).signal as AbortSignal;
+    expect(streamSignal.aborted).toBe(false);
+    controller.abort();
+    expect(streamSignal.aborted).toBe(true);
+    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).signal).toBeUndefined();
+  });
+
   it("fails closed before any upstream call when the production proxy key is missing", async () => {
     vi.stubEnv("VERCEL_ENV", "production");
     vi.stubEnv("AGENT_API_KEY", "");
