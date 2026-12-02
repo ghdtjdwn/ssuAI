@@ -263,7 +263,14 @@ export function ChatPanel() {
     } catch (err) {
       finalizeAssistantMessage();
       setIsStreaming(false);
-      setError(err instanceof Error ? err.message : "에이전트 재개에 실패했습니다.");
+      if (err instanceof AgentStreamError && err.status === 401) {
+        setError(LOGIN_EXPIRED_MESSAGE);
+      } else if (err instanceof AgentStreamError && err.status === 409) {
+        // The action was already handled or its turn ended; nothing is waiting for an answer.
+        setError("이미 처리됐거나 만료된 요청이에요. 필요하면 다시 요청해 주세요.");
+      } else {
+        setError(err instanceof Error ? err.message : "에이전트 재개에 실패했습니다.");
+      }
       if (!responseStarted) {
         pendingMcpSessionRef.current = null;
         void refreshSession().catch(() => undefined);
