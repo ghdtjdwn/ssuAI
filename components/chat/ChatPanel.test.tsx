@@ -935,6 +935,27 @@ describe("ChatPanel", () => {
       await waitFor(() => expect(createMcpWebSession).toHaveBeenCalledTimes(2));
     });
 
+    it.each([
+      [401, "로그인이 만료됐어요"],
+      [409, "이미 처리됐거나 만료된 요청이에요"],
+    ])("explains a rejected approval (%i) instead of showing the raw error", async (status, message) => {
+      setAuthedUser();
+      await mockStream([
+        {
+          type: "interrupt",
+          data: { type: "approval", action_id: 7, details: { message: "도서관 3층 12번 좌석 예약" } },
+        },
+      ]);
+      vi.mocked(resumeAgentStream).mockRejectedValue(new AgentStreamError("/agent/resume", status));
+
+      renderChat();
+      await screen.findByText("개인 서비스 3/3 연결 · 상태 미확인");
+      submit("자리 예약해줘");
+      fireEvent.click(await screen.findByRole("button", { name: "승인" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    });
+
     it("streams assistant text and settles the bubble when the stream is done", async () => {
       setAuthedUser();
       await mockStream([
