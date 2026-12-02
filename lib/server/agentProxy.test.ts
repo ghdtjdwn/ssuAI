@@ -198,6 +198,41 @@ describe("proxyToAgent", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses an anonymous request with 401 login_required when login is required", async () => {
+    vi.stubEnv("AGENT_REQUIRE_LOGIN", "true");
+    const fetchMock = stubFetchOnce();
+    const request = new Request("https://ssuai.example/api/agent/stream", {
+      method: "POST",
+      body: JSON.stringify({ message: "hi", thread_id: "t1" }),
+    });
+
+    const response = await proxyToAgent("/agent/stream", request);
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "login_required" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
+
+  it("still forwards a verified user when login is required", async () => {
+    vi.stubEnv("AGENT_REQUIRE_LOGIN", "true");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { studentId: "20201234" } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response("data: {}\n\n", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const request = new Request("https://ssuai.example/api/agent/stream", {
+      method: "POST",
+      headers: { Authorization: "Bearer access-jwt" },
+      body: JSON.stringify({ message: "hi", thread_id: "t1" }),
+    });
+
+    const response = await proxyToAgent("/agent/stream", request);
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.unstubAllEnvs();
+  });
+
   it("forwards to the configured ssuAgent base URL and path", async () => {
     const fetchMock = stubFetchOnce();
     const request = new Request("https://ssuai.example/api/agent/stream", {
