@@ -41,7 +41,7 @@ export function AuthReturnContent() {
   // hooks/useSaintAuth.tsx). The exchange code is single-use — a second POST
   // with the same code would 401, so the second effect instance must await
   // the same in-flight exchange rather than firing its own.
-  const exchangeInFlightRef = useRef<Promise<void> | null>(null);
+  const exchangeInFlightRef = useRef<Promise<boolean> | null>(null);
 
   const hasReturnFlow = ok || lmsOk || !!code;
 
@@ -51,6 +51,7 @@ export function AuthReturnContent() {
 
     (async () => {
       try {
+        let exchanged = false;
         if (code) {
           if (!exchangeInFlightRef.current) {
             // An exchange failure is non-fatal: reloading /auth/return with an
@@ -60,13 +61,19 @@ export function AuthReturnContent() {
             // awaiter of the single-flight promise falls through to refresh(),
             // which is the sole arbiter of success.
             exchangeInFlightRef.current = exchangeAuthCode(code).then(
-              () => undefined,
-              () => undefined,
+              () => true,
+              () => false,
             );
           }
-          await exchangeInFlightRef.current;
+          exchanged = await exchangeInFlightRef.current;
         }
-        const success = await refresh();
+        let success = await refresh();
+        // The provider's mount-time refresh() starts alongside the exchange, before its cookie
+        // exists, and refresh() single-flights — so the call above can join that cold request and
+        // get its 401 on a first login. Once it has settled, one fresh call carries the new cookie.
+        if (!success && exchanged && !cancelled) {
+          success = await refresh();
+        }
         if (cancelled) return;
         setRefreshSettled(true);
         if (success) {
