@@ -199,6 +199,27 @@ describe("ChatPanel", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("tells the user to sign in again when the chat request is rejected with 401", async () => {
+    setAuthState({
+      accessToken: "access-token",
+      isAuthenticated: true,
+      user: { enrollmentStatus: "재학", major: "컴퓨터학부", name: "홍길동", studentId: "20231234" },
+    });
+    vi.mocked(createMcpWebSession).mockResolvedValue({
+      expiresAt: "2099-06-30T01:00:00Z",
+      linkedProviders: ["SAINT"],
+      mcpSessionId: "saint-session",
+    });
+    vi.mocked(startAgentStream).mockRejectedValue(new AgentStreamError("/agent/stream", 401));
+
+    renderChat();
+    const input = await screen.findByPlaceholderText("메시지를 입력하세요");
+    fireEvent.change(input, { target: { value: "안녕" } });
+    fireEvent.submit(input.closest("form")!);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("로그인이 만료됐어요");
+  });
+
   it("keeps an existing anonymous thread on first mount", () => {
     sessionStorage.setItem(THREAD_ID_KEY, "anonymous-thread");
     setAuthState({
@@ -227,7 +248,7 @@ describe("ChatPanel", () => {
       fireEvent.submit(input.closest("form")!);
     }
 
-    it("mints a library-only MCP session and sends it to the agent stream", async () => {
+    it("keeps chat closed for a library-only user until they sign in to u-SAINT", async () => {
       setLibraryAuthState({ isConnected: true });
       vi.mocked(createMcpWebSession).mockResolvedValue({
         expiresAt: "2099-06-30T01:00:00Z",
@@ -240,16 +261,12 @@ describe("ChatPanel", () => {
 
       await waitFor(() => expect(createMcpWebSession).toHaveBeenCalledWith(null));
       await screen.findByText("개인 서비스 1/3 연결");
-      submit("도서관 자리 있어?");
+      expect(screen.getByText("AI 채팅은 u-SAINT 로그인 후 사용할 수 있어요.")).toBeInTheDocument();
+      const input = screen.getByLabelText("채팅 메시지");
+      expect(input).toBeDisabled();
+      fireEvent.submit(input.closest("form")!);
 
-      await waitFor(() => expect(startAgentStream).toHaveBeenCalledTimes(1));
-      expect(startAgentStream).toHaveBeenCalledWith(
-        "도서관 자리 있어?",
-        expect.any(String),
-        "library-mcp-session",
-        true,
-        null,
-      );
+      expect(startAgentStream).not.toHaveBeenCalled();
     });
 
     it("mints a SAINT-backed MCP session when only SAINT is authenticated", async () => {
@@ -678,22 +695,27 @@ describe("ChatPanel", () => {
     });
 
     it("reissues the MCP session when library credentials are refreshed in place", async () => {
+      setAuthState({
+        accessToken: "access-token",
+        isAuthenticated: true,
+        user: { enrollmentStatus: "재학", major: "컴퓨터학부", name: "홍길동", studentId: "20231234" },
+      });
       setLibraryAuthState({ credentialRevision: 1, isConnected: true });
       vi.mocked(createMcpWebSession)
         .mockResolvedValueOnce({
           expiresAt: "2099-06-30T01:00:00Z",
-          linkedProviders: ["LIBRARY"],
+          linkedProviders: ["SAINT", "LIBRARY"],
           mcpSessionId: "library-session-before-refresh",
         })
         .mockResolvedValueOnce({
           expiresAt: "2099-06-30T01:00:00Z",
-          linkedProviders: ["LIBRARY"],
+          linkedProviders: ["SAINT", "LIBRARY"],
           mcpSessionId: "library-session-after-refresh",
         });
       mockDoneStream();
 
       const { rerender } = renderChat();
-      expect(await screen.findByText("개인 서비스 1/3 연결")).toBeInTheDocument();
+      expect(await screen.findByText("개인 서비스 2/3 연결")).toBeInTheDocument();
 
       setLibraryAuthState({ credentialRevision: 2, isConnected: true });
       rerender(<ChatPanel />);
@@ -706,7 +728,7 @@ describe("ChatPanel", () => {
         expect.any(String),
         "library-session-after-refresh",
         true,
-        null,
+        "access-token",
       );
     });
 

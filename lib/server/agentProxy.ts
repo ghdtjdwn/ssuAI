@@ -206,6 +206,11 @@ export async function proxyToAgent(path: string, request: Request): Promise<Resp
     }
     throw error;
   }
+  // The chat spends the operator's LLM budget, so it is for signed-in users. ssuAgent enforces the
+  // same rule; refusing here saves the round trip and gives the client a stable error to act on.
+  if (!serverPrincipal && process.env.AGENT_REQUIRE_LOGIN?.trim() === "true") {
+    return Response.json({ error: "login_required" }, { status: 401 });
+  }
   const body = stripAndInjectPrincipal(rawBody, serverPrincipal);
 
   const headers: Record<string, string> = { "Content-Type": "application/json" };

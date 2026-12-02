@@ -15,6 +15,7 @@ import { MessageBubble, type ChatMessageRole } from "@/components/chat/MessageBu
 import { Button } from "@/components/ui/button";
 import { useConnections } from "@/components/shell/useConnections";
 import { useMcpSession, type McpSession } from "@/contexts/McpSessionContext";
+import { SaintLoginButton } from "@/components/auth/SaintLoginButton";
 import { useSaintAuth } from "@/hooks/useSaintAuth";
 import {
   AgentStreamError,
@@ -48,6 +49,8 @@ interface ChatMessage {
   isStatus?: boolean; // handoff / tool events shown as non-bubble lines
   hitl?: "approved"; // approved HITL request kept in the thread as a done card
 }
+
+const LOGIN_EXPIRED_MESSAGE = "로그인이 만료됐어요. u-SAINT에 다시 로그인한 뒤 이용해 주세요.";
 
 export function ChatPanel() {
   const { accessToken, isAuthenticated } = useSaintAuth();
@@ -220,7 +223,11 @@ export function ChatPanel() {
     } catch (err) {
       finalizeAssistantMessage();
       setIsStreaming(false);
-      setError(err instanceof Error ? err.message : "에이전트 연결에 실패했습니다.");
+      if (err instanceof AgentStreamError && err.status === 401) {
+        setError(LOGIN_EXPIRED_MESSAGE);
+      } else {
+        setError(err instanceof Error ? err.message : "에이전트 연결에 실패했습니다.");
+      }
     }
   }
 
@@ -282,7 +289,7 @@ export function ChatPanel() {
     }
   }
 
-  const isIdle = !isStreaming && !pendingInterrupt;
+  const isIdle = isAuthenticated && !isStreaming && !pendingInterrupt;
   const providerStates = [connections.saint, connections.lms, connections.library];
   const hasDegradedProvider = providerStates.includes("degraded");
   const hasUnverifiedProvider = providerStates.includes("unverified");
@@ -439,6 +446,15 @@ export function ChatPanel() {
         <div />
       </div>
 
+      {!isAuthenticated ? (
+        <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-muted/60 px-3.5 py-2.5">
+          <p className="text-[13px] font-medium text-muted-foreground">
+            AI 채팅은 u-SAINT 로그인 후 사용할 수 있어요.
+          </p>
+          <SaintLoginButton label="u-SAINT 로그인" className="h-8 px-3 text-[12.5px]" />
+        </div>
+      ) : null}
+
       {/* Composer */}
       <form onSubmit={handleSubmit} className="shrink-0 pt-1">
         <div className="flex items-end gap-2 rounded-pill border border-border bg-surface py-1.5 pl-5 pr-1.5 shadow-e1 transition-shadow focus-within:shadow-e2">
@@ -449,7 +465,13 @@ export function ChatPanel() {
             maxLength={MAX_MESSAGE_LENGTH}
             disabled={!isIdle}
             rows={1}
-            placeholder={pendingInterrupt ? "위 요청을 승인하거나 취소해주세요" : "메시지를 입력하세요"}
+            placeholder={
+              !isAuthenticated
+                ? "u-SAINT 로그인 후 사용할 수 있어요"
+                : pendingInterrupt
+                  ? "위 요청을 승인하거나 취소해주세요"
+                  : "메시지를 입력하세요"
+            }
             aria-label="채팅 메시지"
             className={cn(
               // 16px (text-base) on mobile keeps iOS Safari from auto-zooming the input.
