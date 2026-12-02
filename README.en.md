@@ -103,7 +103,7 @@ reducing latency for public data. See the [frontend architecture](docs/architect
 | Browser control of the agent key, principal, or limiter identity | Server route verifies the bearer and signs a pseudonymous client identity — [ADR 0086](docs/adr/0086-server-side-principal.md) · [proxy tests](lib/server/agentProxy.test.ts) |
 | Long-lived conversation capabilities with no deletion path | Strict proxy body/ID boundaries and an ownership-checked delete relay — [agent client](lib/api/agent.ts) |
 | UI behavior that only works by accident locally | Dependency audit, lint, TypeScript, Vitest, production build, and the Playwright browser gate are all required — [CI workflow](.github/workflows/ci.yml) |
-| Static security regressions and stale dependencies | CodeQL v4 JS/TS analysis — [CodeQL](.github/workflows/codeql.yml) |
+| Static security regressions and leaked secrets | CodeQL v4 JS/TS analysis and gitleaks scanning — [CodeQL](.github/workflows/codeql.yml) · [Security](.github/workflows/security.yml) |
 
 The main stack is Next.js 16 (App Router), React 19, TypeScript 6, TanStack Query, Tailwind CSS, Radix UI,
 Vitest, Testing Library, Playwright, axe-core, and Vercel.
@@ -129,6 +129,7 @@ NEXT_PUBLIC_BACKEND_ORIGIN=https://ssumcp.duckdns.org
 ```
 
 ```bash
+pnpm audit:dependencies
 pnpm lint
 pnpm typecheck
 pnpm test
@@ -139,7 +140,7 @@ pnpm test:e2e
 
 `test:e2e` checks the five core routes in desktop and mobile Chromium. It requires zero browser/React
 `pageerror` events, rejects critical or serious WCAG 2.0/2.1 A/AA axe violations, and applies
-laboratory LCP ≤2.5 s and CLS ≤0.1 budgets to the home page. School API calls are blocked by an
+laboratory LCP ≤2.5 s and CLS ≤0.1 budgets to the home page, and verifies the default browser security headers. School API calls are blocked by an
 explicit 503 fixture, so the suite does not touch
 student data or real upstream state. It starts a fresh verification server by default; set
 `E2E_REUSE_SERVER=true` only when intentionally testing an already running ssuAI server. Failures
@@ -148,8 +149,8 @@ retain traces, screenshots, and Web Vitals JSON as test artifacts.
 These checks are regression evidence for a local production build, not field RUM, authenticated-
 journey, or school-system availability evidence. Service-specific conditions and claim boundaries
 are recorded in [`docs/verification-boundary.md`](docs/verification-boundary.md).
-The zero-finding `pnpm audit --prod` recorded on 2026-07-27 after updating Next.js 16.2.12 and patched
-transitive floors is a point-in-time registry advisory result, not a runtime penetration test.
+A passing CI `pnpm audit:dependencies` (`pnpm audit --audit-level moderate`) is likewise a point-in-time
+registry advisory result, not a runtime penetration test.
 
 To run the secret scan before each commit locally, install [gitleaks](https://github.com/gitleaks/gitleaks) and
 register the pre-commit hook with `pnpm lefthook install` (`lefthook.yml`, `.gitleaks.toml`). This is optional;
