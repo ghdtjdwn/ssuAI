@@ -4,6 +4,7 @@ import { UtensilsCrossed } from "lucide-react";
 
 import { getErrorStateDetails } from "@/components/shared/ErrorState";
 import { useDormWeeklyMeal } from "@/hooks/useDormWeeklyMeal";
+import { DORM_MEAL_BLOCKED_CODE } from "@/lib/api/dorm";
 import { getSeoulDateString, mealTypeLabel } from "@/lib/utils";
 
 import { WidgetEmpty, WidgetError, WidgetFrame, WidgetSkeleton } from "./WidgetFrame";
@@ -15,6 +16,13 @@ export function DormMealWidget() {
   let body: React.ReactNode;
   if (isLoading) {
     body = <WidgetSkeleton lines={2} />;
+  } else if (errorState?.code === DORM_MEAL_BLOCKED_CODE) {
+    body = (
+      <WidgetEmpty
+        title="기숙사 식단을 제공하지 못하고 있어요"
+        sub="기숙사 홈페이지가 외부 서버 접속을 차단하고 있어요"
+      />
+    );
   } else if (errorState) {
     body = <WidgetError onRetry={() => void refetch()} />;
   } else if (data) {
