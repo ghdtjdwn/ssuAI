@@ -33,7 +33,7 @@ data consistency; `ssuAgent` owns natural-language routing and conversation chec
 | --- | --- | --- |
 | Public lookups | Meals, notices, facilities, calendar, books, and live seat status | Only credential-free GET/SSE may call the backend origin directly |
 | Connected dashboard | Schedule, grades, graduation, chapel, scholarships, LMS, and loans | Access token stays in memory; refresh and provider sessions remain same-origin |
-| AI chat | Domain handoff, tool progress, and streamed answers | A server route injects the agent key and verified principal |
+| AI chat (u-SAINT signed-in users only) | Domain handoff, tool progress, and streamed answers. When signed out, the panel shows a login notice and disables the composer. A rejected approval request shows a guidance message (login expired, already handled) instead of the raw error | A server route injects the agent key and verified principal |
 | State changes | Seat actions and LMS exports | A `prepare` result is shown before user approval triggers `resume/confirm` |
 
 Home, academics, library, campus, and chat share a desktop sidebar and mobile bottom navigation.
@@ -102,8 +102,9 @@ reducing latency for public data. See the [frontend architecture](docs/architect
 | HITL state or final links disappearing after a stream settles | Stable-thread SSE, resume endpoint, and restricted safe-link rendering — [chat tests](components/chat/ChatPanel.test.tsx) · [message tests](components/chat/MessageBubble.test.tsx) |
 | Browser control of the agent key, principal, or limiter identity | Server route verifies the bearer and signs a pseudonymous client identity — [ADR 0086](docs/adr/0086-server-side-principal.md) · [proxy tests](lib/server/agentProxy.test.ts) |
 | Long-lived conversation capabilities with no deletion path | Strict proxy body/ID boundaries and an ownership-checked delete relay — [agent client](lib/api/agent.ts) |
+| Chat turns continuing after the browser leaves | Pass `request.signal` for `/agent/stream` only and enable cancellation for that function in `vercel.json` — [proxy tests](lib/server/agentProxy.test.ts) · [`vercel.json`](vercel.json) |
 | UI behavior that only works by accident locally | Dependency audit, lint, TypeScript, Vitest, production build, and the Playwright browser gate are all required — [CI workflow](.github/workflows/ci.yml) |
-| Static security regressions and stale dependencies | CodeQL v4 JS/TS analysis — [CodeQL](.github/workflows/codeql.yml) |
+| Static security regressions and leaked secrets | CodeQL v4 JS/TS analysis and gitleaks scanning — [CodeQL](.github/workflows/codeql.yml) · [Security](.github/workflows/security.yml) |
 
 The main stack is Next.js 16 (App Router), React 19, TypeScript 6, TanStack Query, Tailwind CSS, Radix UI,
 Vitest, Testing Library, Playwright, axe-core, and Vercel.
@@ -129,6 +130,7 @@ NEXT_PUBLIC_BACKEND_ORIGIN=https://ssumcp.duckdns.org
 ```
 
 ```bash
+pnpm audit:dependencies
 pnpm lint
 pnpm typecheck
 pnpm test
@@ -139,7 +141,7 @@ pnpm test:e2e
 
 `test:e2e` checks the five core routes in desktop and mobile Chromium. It requires zero browser/React
 `pageerror` events, rejects critical or serious WCAG 2.0/2.1 A/AA axe violations, and applies
-laboratory LCP ≤2.5 s and CLS ≤0.1 budgets to the home page. School API calls are blocked by an
+laboratory LCP ≤2.5 s and CLS ≤0.1 budgets to the home page, and verifies the default browser security headers. School API calls are blocked by an
 explicit 503 fixture, so the suite does not touch
 student data or real upstream state. It starts a fresh verification server by default; set
 `E2E_REUSE_SERVER=true` only when intentionally testing an already running ssuAI server. Failures
@@ -148,14 +150,15 @@ retain traces, screenshots, and Web Vitals JSON as test artifacts.
 These checks are regression evidence for a local production build, not field RUM, authenticated-
 journey, or school-system availability evidence. Service-specific conditions and claim boundaries
 are recorded in [`docs/verification-boundary.md`](docs/verification-boundary.md).
-The zero-finding `pnpm audit --prod` recorded on 2026-07-27 after updating Next.js 16.2.12 and patched
-transitive floors is a point-in-time registry advisory result, not a runtime penetration test.
+A passing CI `pnpm audit:dependencies` (`pnpm audit --audit-level moderate`) is likewise a point-in-time
+registry advisory result, not a runtime penetration test.
 
 To run the secret scan before each commit locally, install [gitleaks](https://github.com/gitleaks/gitleaks) and
 register the pre-commit hook with `pnpm lefthook install` (`lefthook.yml`, `.gitleaks.toml`). This is optional;
 the gitleaks workflow in CI runs regardless.
 
-See [`.env.example`](.env.example) for public versus server-only variables. Production proxy targets
+See [`.env.example`](.env.example) for public versus server-only variables. To restrict the chat to signed-in users, set `AGENT_REQUIRE_LOGIN=true` on the server; `/api/agent/*`
+requests without a verified user are then rejected with 401 `login_required` (`lib/server/agentProxy.ts`). Production proxy targets
 and secrets must be verified with Vercel configuration; localhost defaults do not describe production.
 
 ## Documentation
@@ -173,6 +176,8 @@ and secrets must be verified with Vercel configuration; localhost defaults do no
 
 - This is not an official Soongsil University service and cannot guarantee upstream availability.
 - Private views and state changes require a valid university account and provider connection.
+- The AI chat is available only to u-SAINT signed-in users.
+- The dormitory site blocks server access, so the weekly dorm meal shows a notice and a link to the dormitory site instead of a menu.
 - CI verifies the code build and tests, not Vercel environment wiring or external end-to-end health.
 
 ## License

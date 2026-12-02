@@ -32,7 +32,7 @@ Next.js 애플리케이션이다. 브라우저에 비밀 값을 노출하지 않
 | --- | --- | --- |
 | 공개 조회 | 학식, 공지, 시설, 학사일정, 도서 검색, 실시간 좌석 현황 | credential 없는 GET/SSE만 backend origin으로 직접 호출 가능 |
 | 연결된 대시보드 | 시간표, 성적, 졸업요건, 채플, 장학, LMS 과제, 대출 | access token은 메모리, refresh와 provider session은 same-origin 경로 |
-| AI 챗봇 | 도메인 handoff, 도구 진행 상태, 스트리밍 답변 | 서버 route가 agent key와 검증된 principal을 주입 |
+| AI 챗봇 (u-SAINT 로그인 사용자 전용) | 도메인 handoff, 도구 진행 상태, 스트리밍 답변. 로그아웃 상태에서는 로그인 안내를 보이고 입력창을 비활성화한다. 승인 요청이 거절되면 원문 오류 대신 안내 문구(로그인 만료, 이미 처리됨)를 보여준다 | 서버 route가 agent key와 검증된 principal을 주입 |
 | 상태 변경 | 좌석 예약·반납, LMS 자료 내보내기 | `prepare` 결과를 보여준 뒤 사용자 승인으로만 `resume/confirm` |
 
 홈, 학사, 도서관, 캠퍼스, 챗봇은 데스크톱 사이드바와 모바일 하단 탐색을 공유한다. 디자인 결정과
@@ -99,8 +99,9 @@ key가 필요한 요청과 `/api/agent/*`는 항상 same-origin 서버 경로를
 | 스트림 중단 뒤 HITL 상태 또는 최종 링크 유실 | thread-stable SSE, resume endpoint, 제한된 안전 링크 렌더링 — [chat tests](components/chat/ChatPanel.test.tsx) · [message tests](components/chat/MessageBubble.test.tsx) |
 | 브라우저가 agent key, principal, limiter identity를 조작할 위험 | server route가 bearer를 검증하고 pseudonymous client identity를 서명 — [ADR 0086](docs/adr/0086-server-side-principal.md) · [proxy tests](lib/server/agentProxy.test.ts) |
 | 대화 capability의 장기 저장과 삭제 부재 | proxy가 strict body/ID 경계를 적용하고 owner 검증 DELETE API를 중계 — [agent client](lib/api/agent.ts) |
+| 브라우저가 떠난 뒤에도 진행되는 챗봇 턴 | `/agent/stream`에만 `request.signal`을 전달하고 `vercel.json`에서 해당 함수의 취소를 켠다 — [proxy tests](lib/server/agentProxy.test.ts) · [`vercel.json`](vercel.json) |
 | 변경이 UI에서만 우연히 동작하는 문제 | 의존성 audit, lint, TypeScript, Vitest, production build, Playwright 브라우저 게이트를 모두 요구 — [CI workflow](.github/workflows/ci.yml) |
-| 정적 보안 회귀와 stale dependency | CodeQL v4 JS/TS 분석 — [CodeQL](.github/workflows/codeql.yml) |
+| 정적 보안 회귀와 비밀 값 유출 | CodeQL v4 JS/TS 분석과 gitleaks 스캔 — [CodeQL](.github/workflows/codeql.yml) · [Security](.github/workflows/security.yml) |
 
 주요 스택은 Next.js 16(App Router), React 19, TypeScript 6, TanStack Query, Tailwind CSS, Radix UI,
 Vitest, Testing Library, Playwright, axe-core와 Vercel이다.
@@ -125,6 +126,7 @@ NEXT_PUBLIC_BACKEND_ORIGIN=https://ssumcp.duckdns.org
 ```
 
 ```bash
+pnpm audit:dependencies
 pnpm lint
 pnpm typecheck
 pnpm test
@@ -135,7 +137,7 @@ pnpm test:e2e
 
 `test:e2e`는 데스크톱과 모바일 Chromium에서 핵심 5개 화면의 탐색 가능성, browser/React
 `pageerror` 0건, WCAG 2.0/2.1 A·AA 중 critical/serious axe 위반, 홈 화면의 실험실
-LCP 2.5초·CLS 0.1 예산을 검사한다. 학교 API
+LCP 2.5초·CLS 0.1 예산, 기본 브라우저 보안 헤더를 검사한다. 학교 API
 요청은 503 fixture로 차단하므로 실제 학생 데이터나 외부 시스템 상태를 건드리지 않는다. 검증
 서버는 기본적으로 새로 기동하며, 의도적으로 실행 중인 ssuAI 서버를 검사할 때만
 `E2E_REUSE_SERVER=true`를 설정한다. 실패 시 trace·화면·Web Vitals JSON이 test artifact로 남는다.
@@ -143,14 +145,16 @@ LCP 2.5초·CLS 0.1 예산을 검사한다. 학교 API
 이 검증은 로컬 production build의 회귀 게이트이지 실사용자 네트워크의 현장 RUM, 인증 여정 또는
 학교 시스템 가용성의 증거가 아니다. 서비스별 실험 조건과 운영 주장 한계는
 [`docs/verification-boundary.md`](docs/verification-boundary.md)에 기록했다.
-2026-07-27에 Next.js 16.2.12와 전이 의존성 패치 버전을 고정하고 확인한 `pnpm audit --prod` 0건도 당시 registry advisory
+CI의 `pnpm audit:dependencies`(`pnpm audit --audit-level moderate`) 통과도 실행 시점의 registry advisory
 스냅샷이며 런타임 침투 테스트를 뜻하지 않는다.
 
 커밋 전 비밀 값 스캔을 로컬에서도 돌리려면 [gitleaks](https://github.com/gitleaks/gitleaks)를 설치한 뒤
 `pnpm lefthook install`로 pre-commit 훅을 등록한다(`lefthook.yml`, `.gitleaks.toml`). 선택 사항이며 CI의
 gitleaks 워크플로는 이와 무관하게 실행된다.
 
-환경 변수와 server-only/public 구분은 [`.env.example`](.env.example)에 있다. 운영 proxy target과
+환경 변수와 server-only/public 구분은 [`.env.example`](.env.example)에 있다. 챗봇을 로그인 사용자로
+제한하려면 서버에 `AGENT_REQUIRE_LOGIN=true`를 설정한다. 검증된 사용자가 없는 `/api/agent/*` 요청은
+401 `login_required`로 거절된다(`lib/server/agentProxy.ts`). 운영 proxy target과
 secret 변경은 Vercel 설정과 함께 검증해야 하며, localhost 기본값으로 운영 구성을 추정하지 않는다.
 
 ## 문서
@@ -168,6 +172,8 @@ secret 변경은 Vercel 설정과 함께 검증해야 하며, localhost 기본�
 
 - 숭실대학교 공식 서비스가 아니며, 외부 학교 시스템의 가용성을 보장하지 않는다.
 - 개인 화면과 상태 변경은 유효한 학교 계정 및 provider 연결이 필요하다.
+- AI 챗봇은 u-SAINT 로그인 사용자만 쓸 수 있다.
+- 기숙사 홈페이지가 서버 접속을 차단해 기숙사 주간 식단은 메뉴 대신 안내와 기숙사 홈페이지 링크를 보여준다.
 - CI는 코드의 빌드·테스트를 검증하며 Vercel 환경 변수나 외부 서비스의 종단 동작까지 증명하지 않는다.
 
 ## 라이선스

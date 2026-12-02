@@ -6,6 +6,7 @@ import {
   proxyToAgent,
   stripAndInjectPrincipal,
   validateAgentPayload,
+  visitorGeo,
 } from "./agentProxy";
 
 afterEach(() => {
@@ -198,6 +199,41 @@ describe("proxyToAgent", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses an anonymous request with 401 login_required when login is required", async () => {
+    vi.stubEnv("AGENT_REQUIRE_LOGIN", "true");
+    const fetchMock = stubFetchOnce();
+    const request = new Request("https://ssuai.example/api/agent/stream", {
+      method: "POST",
+      body: JSON.stringify({ message: "hi", thread_id: "t1" }),
+    });
+
+    const response = await proxyToAgent("/agent/stream", request);
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "login_required" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
+
+  it("still forwards a verified user when login is required", async () => {
+    vi.stubEnv("AGENT_REQUIRE_LOGIN", "true");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { studentId: "20201234" } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response("data: {}\n\n", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const request = new Request("https://ssuai.example/api/agent/stream", {
+      method: "POST",
+      headers: { Authorization: "Bearer access-jwt" },
+      body: JSON.stringify({ message: "hi", thread_id: "t1" }),
+    });
+
+    const response = await proxyToAgent("/agent/stream", request);
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.unstubAllEnvs();
+  });
+
   it("forwards to the configured ssuAgent base URL and path", async () => {
     const fetchMock = stubFetchOnce();
     const request = new Request("https://ssuai.example/api/agent/stream", {
@@ -209,6 +245,54 @@ describe("proxyToAgent", () => {
 
     const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://ssuagent.duckdns.org/agent/stream");
+  });
+
+  it("cancels the upstream chat turn when the browser disconnects, but never an approval", async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      async () => new Response("data: {}\n\n", { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const controller = new AbortController();
+    const init = { method: "POST", body: JSON.stringify({ message: "hi" }), signal: controller.signal };
+
+    await proxyToAgent("/agent/stream", new Request("https://ssuai.example/api/agent/stream", init));
+    await proxyToAgent("/agent/resume", new Request("https://ssuai.example/api/agent/resume", init));
+
+    const streamSignal = (fetchMock.mock.calls[0]?.[1] as RequestInit).signal as AbortSignal;
+    expect(streamSignal.aborted).toBe(false);
+    controller.abort();
+    expect(streamSignal.aborted).toBe(true);
+    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).signal).toBeUndefined();
+  });
+
+  it("forwards only the platform's coarse geo headers, and only with the agent key", async () => {
+    vi.stubEnv("AGENT_API_KEY", "shared-agent-key");
+    const fetchMock = stubFetchOnce();
+    const request = new Request("https://ssuai.example/api/agent/stream", {
+      method: "POST",
+      headers: {
+        "x-vercel-ip-country": "kr",
+        "x-vercel-ip-city": encodeURIComponent("Seoul"),
+        "x-forwarded-for": "203.0.113.9",
+        "X-Agent-Geo-Country": "US",
+      },
+      body: JSON.stringify({ message: "hi", thread_id: "t1" }),
+    });
+
+    await proxyToAgent("/agent/stream", request);
+
+    const sent = (fetchMock.mock.calls[0]?.[1] as RequestInit).headers as Record<string, string>;
+    expect(sent["X-Agent-Geo-Country"]).toBe("KR");
+    expect(sent["X-Agent-Geo-City"]).toBe("Seoul");
+    expect(JSON.stringify(sent)).not.toContain("203.0.113.9");
+  });
+
+  it("drops malformed geo values", () => {
+    const request = new Request("https://ssuai.example/", {
+      headers: { "x-vercel-ip-country": "KOR", "x-vercel-ip-city": "%E0%A4%A<script>" },
+    });
+
+    expect(visitorGeo(request)).toEqual({ country: undefined, city: undefined });
   });
 
   it("fails closed before any upstream call when the production proxy key is missing", async () => {

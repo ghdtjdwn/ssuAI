@@ -29,7 +29,7 @@ ssuAI는 숭실대학교 공개 정보와 개인 학사·LMS·도서관 데이�
 credential 없이 호출하는 경로다. 코드 기준은 `lib/api/*.ts`에서 `fetchPublicJson*`을 쓰는 함수와
 `hooks/useLibrarySeatSse.ts`의 EventSource다.
 
-- 학생식당 오늘·주간 메뉴, 기숙사 주간 식단 (`meal.ts`, `dorm.ts`)
+- 학생식당 오늘·주간 메뉴, 기숙사 주간 식단 (`meal.ts`, `dorm.ts`). 기숙사 홈페이지가 서버 접속을 차단해 기숙사 식단은 메뉴 대신 안내와 기숙사 홈페이지 링크를 보여준다.
 - 캠퍼스 시설 검색 (`facility.ts`)
 - 학교 공지사항 목록 (`notice.ts`)
 - 학사일정 (`calendar.ts`)
@@ -45,7 +45,7 @@ credential 없이 호출하는 경로다. 코드 기준은 `lib/api/*.ts`에서 
 
 ### 챗봇
 
-`/chat`은 same-origin `/api/agent/{stream,resume}`를 통해 ssuAgent의 SSE를 받는다. 도메인
+`/chat`은 u-SAINT 로그인 사용자 전용이다. 로그아웃 상태에서는 로그인 안내를 보이고 입력창을 비활성화하며, 서버 프록시는 `AGENT_REQUIRE_LOGIN=true`일 때 검증된 사용자가 없으면 401 `login_required`를 돌려준다. `/chat`은 same-origin `/api/agent/{stream,resume}`를 통해 ssuAgent의 SSE를 받는다. 도메인
 handoff, 도구 진행 상태, 스트리밍 답변을 표시하고, 좌석 예약이나 LMS 내보내기처럼 상태를 바꾸는
 요청은 `prepare` 결과를 카드로 보여준 뒤 사용자가 승인해야 `resume/confirm`을 실행한다
 ([ADR 0001](adr/0001-agent-sse-chat-hitl.md)). 연결 상태 표시는 backend의 provider grant를 단일
