@@ -9,7 +9,9 @@ const UPSTREAM_TIMEOUT_MS = 10_000;
 // ASCII CSS class of the meal table; the dorm site's placeholder page lacks it.
 const MEAL_TABLE_MARKER = Buffer.from("boxstyle02");
 
-function unavailable() {
+function unavailable(reason: string) {
+  // The 502 body stays generic; the reason is only for the function log.
+  console.warn(`dorm-meal relay unavailable: ${reason}`);
   return Response.json(
     { error: "dorm_meal_upstream_unavailable" },
     { status: 502, headers: { "Cache-Control": "no-store" } },
@@ -26,11 +28,11 @@ export async function GET() {
       cache: "no-store",
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
-    if (upstream.status !== 200) return unavailable();
+    if (upstream.status !== 200) return unavailable(`status=${upstream.status}`);
 
     // EUC-KR body: keep raw bytes, never decode.
     const body = Buffer.from(await upstream.arrayBuffer());
-    if (!body.includes(MEAL_TABLE_MARKER)) return unavailable();
+    if (!body.includes(MEAL_TABLE_MARKER)) return unavailable(`no meal table, bytes=${body.length}`);
 
     return new Response(body, {
       status: 200,
@@ -39,7 +41,8 @@ export async function GET() {
         "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
       },
     });
-  } catch {
-    return unavailable();
+  } catch (error) {
+    const cause = error instanceof Error && error.cause instanceof Error ? ` cause=${error.cause.message}` : "";
+    return unavailable(`${error instanceof Error ? error.name : "error"}${cause}`);
   }
 }
