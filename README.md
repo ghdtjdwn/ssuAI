@@ -100,7 +100,7 @@ key가 필요한 요청과 `/api/agent/*`는 항상 same-origin 서버 경로를
 | 브라우저가 agent key, principal, limiter identity를 조작할 위험 | server route가 bearer를 검증하고 pseudonymous client identity를 서명 — [ADR 0086](docs/adr/0086-server-side-principal.md) · [proxy tests](lib/server/agentProxy.test.ts) |
 | 대화 capability의 장기 저장과 삭제 부재 | proxy가 strict body/ID 경계를 적용하고 owner 검증 DELETE API를 중계 — [agent client](lib/api/agent.ts) |
 | 변경이 UI에서만 우연히 동작하는 문제 | 의존성 audit, lint, TypeScript, Vitest, production build, Playwright 브라우저 게이트를 모두 요구 — [CI workflow](.github/workflows/ci.yml) |
-| 정적 보안 회귀와 stale dependency | CodeQL v4 JS/TS 분석 — [CodeQL](.github/workflows/codeql.yml) |
+| 정적 보안 회귀와 비밀 값 유출 | CodeQL v4 JS/TS 분석과 gitleaks 스캔 — [CodeQL](.github/workflows/codeql.yml) · [Security](.github/workflows/security.yml) |
 
 주요 스택은 Next.js 16(App Router), React 19, TypeScript 6, TanStack Query, Tailwind CSS, Radix UI,
 Vitest, Testing Library, Playwright, axe-core와 Vercel이다.
@@ -125,6 +125,7 @@ NEXT_PUBLIC_BACKEND_ORIGIN=https://ssumcp.duckdns.org
 ```
 
 ```bash
+pnpm audit:dependencies
 pnpm lint
 pnpm typecheck
 pnpm test
@@ -135,7 +136,7 @@ pnpm test:e2e
 
 `test:e2e`는 데스크톱과 모바일 Chromium에서 핵심 5개 화면의 탐색 가능성, browser/React
 `pageerror` 0건, WCAG 2.0/2.1 A·AA 중 critical/serious axe 위반, 홈 화면의 실험실
-LCP 2.5초·CLS 0.1 예산을 검사한다. 학교 API
+LCP 2.5초·CLS 0.1 예산, 기본 브라우저 보안 헤더를 검사한다. 학교 API
 요청은 503 fixture로 차단하므로 실제 학생 데이터나 외부 시스템 상태를 건드리지 않는다. 검증
 서버는 기본적으로 새로 기동하며, 의도적으로 실행 중인 ssuAI 서버를 검사할 때만
 `E2E_REUSE_SERVER=true`를 설정한다. 실패 시 trace·화면·Web Vitals JSON이 test artifact로 남는다.
@@ -143,7 +144,7 @@ LCP 2.5초·CLS 0.1 예산을 검사한다. 학교 API
 이 검증은 로컬 production build의 회귀 게이트이지 실사용자 네트워크의 현장 RUM, 인증 여정 또는
 학교 시스템 가용성의 증거가 아니다. 서비스별 실험 조건과 운영 주장 한계는
 [`docs/verification-boundary.md`](docs/verification-boundary.md)에 기록했다.
-2026-07-27에 Next.js 16.2.12와 전이 의존성 패치 버전을 고정하고 확인한 `pnpm audit --prod` 0건도 당시 registry advisory
+CI의 `pnpm audit:dependencies`(`pnpm audit --audit-level moderate`) 통과도 실행 시점의 registry advisory
 스냅샷이며 런타임 침투 테스트를 뜻하지 않는다.
 
 커밋 전 비밀 값 스캔을 로컬에서도 돌리려면 [gitleaks](https://github.com/gitleaks/gitleaks)를 설치한 뒤
