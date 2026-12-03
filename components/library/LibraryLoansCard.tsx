@@ -86,7 +86,7 @@ export function LibraryLoansCard() {
                     className="rounded-control border border-hairline bg-surface p-3 shadow-e1"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-[13px] font-bold leading-snug text-foreground">
+                      <p className="min-w-0 break-words text-[13px] font-bold leading-snug text-foreground">
                         {loan.title}
                       </p>
                       <div className="flex shrink-0 gap-1">

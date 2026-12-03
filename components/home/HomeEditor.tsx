@@ -116,7 +116,7 @@ function EditorRow({
         type="button"
         onClick={() => cycleSpan(def.id)}
         aria-label={`${def.title} 크기 전환`}
-        className="press hidden h-[26px] items-center rounded-[8px] border border-border bg-surface px-2 text-[11px] font-bold text-muted-foreground lg:inline-flex"
+        className="press hidden h-[26px] items-center rounded-[8px] border border-border bg-surface px-2 text-[11px] font-bold text-muted-foreground md:inline-flex"
       >
         {span === 2 ? "2칸" : "1칸"}
       </button>

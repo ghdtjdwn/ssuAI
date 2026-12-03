@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, CheckCircle2, Loader2, Send, Sparkles } from "lucide-react";
+import { ArrowDown, Bot, CheckCircle2, Loader2, RotateCcw, Send, Sparkles, Square, SquarePen } from "lucide-react";
 import {
   FormEvent,
   KeyboardEvent,
@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   useCallback,
+  useSyncExternalStore,
 } from "react";
 
 import { HitlCard, HitlDoneCard, formatHitlSummary } from "@/components/chat/HitlCard";
@@ -19,14 +20,18 @@ import { SaintLoginButton } from "@/components/auth/SaintLoginButton";
 import { useSaintAuth } from "@/hooks/useSaintAuth";
 import {
   AgentStreamError,
+  deleteAgentThread,
   startAgentStream,
   resumeAgentStream,
   readAgentStream,
   type InterruptData,
 } from "@/lib/api/agent";
 import {
+  AGENT_MESSAGES_KEY,
   clearAgentThread,
   getOrCreateAgentThreadId,
+  loadAgentHistory,
+  saveAgentHistory,
 } from "@/lib/agentThread";
 import { isProviderUsable } from "@/lib/mcpConnections";
 import { cn, safeRandomId } from "@/lib/utils";
@@ -50,10 +55,20 @@ interface ChatMessage {
   hitl?: "approved"; // approved HITL request kept in the thread as a done card
 }
 
+const subscribeNever = () => () => {};
+
+// Distance from the bottom within which new tokens keep the thread pinned to the latest message.
+const STICK_TO_BOTTOM_PX = 80;
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === "AbortError";
+}
+
 const LOGIN_EXPIRED_MESSAGE = "로그인이 만료됐어요. u-SAINT에 다시 로그인한 뒤 이용해 주세요.";
 
 export function ChatPanel() {
-  const { accessToken, isAuthenticated } = useSaintAuth();
+  const { accessToken, isAuthenticated, user } = useSaintAuth();
+  const owner = isAuthenticated ? (user?.studentId ?? null) : null;
   const {
     session: mcpSession,
     status: mcpStatus,
@@ -65,7 +80,15 @@ export function ChatPanel() {
 
   const [threadId, setThreadId] = useState<string>(getOrCreateAgentThreadId);
 
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // Saved conversation (localStorage). It is shown only to the account that wrote it.
+  const [historyOwner, setHistoryOwner] = useState<string | null>(() => {
+    const stored = loadAgentHistory<ChatMessage>();
+    return stored?.threadId === getOrCreateAgentThreadId() ? stored.owner : null;
+  });
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    const stored = loadAgentHistory<ChatMessage>();
+    return stored?.threadId === getOrCreateAgentThreadId() ? stored.messages : [];
+  });
   const [streamingContent, setStreamingContent] = useState<string>("");
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
@@ -76,7 +99,38 @@ export function ChatPanel() {
   const streamingContentRef = useRef<string>("");
   const pendingMcpSessionRef = useRef<McpSession | null>(null);
   const threadRef = useRef<HTMLDivElement | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const stickToBottomRef = useRef(true);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const previousIsAuthenticatedRef = useRef(isAuthenticated);
+  // The saved conversation exists only in the browser: show it after hydration so the
+  // server-rendered empty thread matches the first client render.
+  const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false);
+
+  const ownsHistory = owner !== null && historyOwner === owner;
+  const isStreamingRef = useRef(false);
+  useEffect(() => {
+    isStreamingRef.current = isStreaming || isResumingHitl;
+  }, [isStreaming, isResumingHitl]);
+
+  useEffect(() => {
+    if (historyOwner) saveAgentHistory({ threadId, owner: historyOwner, messages });
+  }, [threadId, historyOwner, messages]);
+
+  // Another window of the app wrote the conversation: show its latest state here too,
+  // unless this window is mid-answer (its own save lands when the answer settles).
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.key !== AGENT_MESSAGES_KEY || isStreamingRef.current) return;
+      const stored = loadAgentHistory<ChatMessage>();
+      if (!stored) return;
+      setThreadId(stored.threadId);
+      setHistoryOwner(stored.owner);
+      setMessages(stored.messages);
+    }
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   useEffect(() => {
     const wasAuthenticated = previousIsAuthenticatedRef.current;
@@ -89,6 +143,7 @@ export function ChatPanel() {
     clearAgentThread();
     setThreadId(getOrCreateAgentThreadId());
     setMessages([]);
+    setHistoryOwner(null);
     streamingContentRef.current = "";
     setStreamingContent("");
     setInput("");
@@ -99,10 +154,29 @@ export function ChatPanel() {
     setIsResumingHitl(false);
   }, [isAuthenticated]);
 
+  // Follow new output only while the reader is at the bottom; scrolling up to reread
+  // an earlier answer is not yanked back by every streamed token.
   useEffect(() => {
     const thread = threadRef.current;
-    if (thread) thread.scrollTop = thread.scrollHeight;
-  }, [messages, streamingContent, isStreaming, pendingInterrupt, error]);
+    if (thread && stickToBottomRef.current) thread.scrollTop = thread.scrollHeight;
+  }, [messages, streamingContent, isStreaming, pendingInterrupt, error, hydrated]);
+
+  function handleThreadScroll() {
+    const thread = threadRef.current;
+    if (!thread) return;
+    const atBottom =
+      thread.scrollHeight - thread.scrollTop - thread.clientHeight <= STICK_TO_BOTTOM_PX;
+    stickToBottomRef.current = atBottom;
+    setShowJumpToLatest(!atBottom);
+  }
+
+  function jumpToLatest() {
+    const thread = threadRef.current;
+    if (!thread) return;
+    stickToBottomRef.current = true;
+    setShowJumpToLatest(false);
+    thread.scrollTo({ top: thread.scrollHeight, behavior: "smooth" });
+  }
 
   function appendStatus(text: string) {
     setMessages((prev) => [
@@ -175,6 +249,17 @@ export function ChatPanel() {
 
     setError(null);
     setPendingInterrupt(null);
+    let activeThread = threadId;
+    if (!ownsHistory) {
+      // History written by another account (or none yet): start this account's own thread.
+      if (historyOwner !== null) {
+        clearAgentThread();
+        activeThread = getOrCreateAgentThreadId();
+        setThreadId(activeThread);
+      }
+      setHistoryOwner(owner);
+      setMessages([]);
+    }
     if (appendUserMsg) {
       setMessages((prev) => [
         ...prev,
@@ -184,12 +269,14 @@ export function ChatPanel() {
     setIsStreaming(true);
     streamingContentRef.current = "";
     setStreamingContent("");
+    stickToBottomRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     try {
       const activeSession = await ensureSession();
       const activeMcpSessionId = activeSession?.mcpSessionId ?? null;
       const activeLibraryConnected = isProviderUsable(activeSession, "LIBRARY");
-      let activeThread = threadId;
       let response: Response;
       try {
         response = await startAgentStream(
@@ -198,6 +285,7 @@ export function ChatPanel() {
           activeMcpSessionId,
           activeLibraryConnected,
           accessToken,
+          controller.signal,
         );
       } catch (err) {
         // 403 = this thread is owned by a prior mcp_session (the session rotates
@@ -214,6 +302,7 @@ export function ChatPanel() {
             activeMcpSessionId,
             activeLibraryConnected,
             accessToken,
+            controller.signal,
           );
         } else {
           throw err;
@@ -223,12 +312,40 @@ export function ChatPanel() {
     } catch (err) {
       finalizeAssistantMessage();
       setIsStreaming(false);
-      if (err instanceof AgentStreamError && err.status === 401) {
+      if (isAbortError(err)) {
+        appendStatus("답변 생성을 멈췄어요");
+      } else if (err instanceof AgentStreamError && err.status === 401) {
         setError(LOGIN_EXPIRED_MESSAGE);
       } else {
         setError(err instanceof Error ? err.message : "에이전트 연결에 실패했습니다.");
       }
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
     }
+  }
+
+  function stopStreaming() {
+    abortRef.current?.abort();
+  }
+
+  /** Re-sends the last question after a failed answer, without repeating its bubble. */
+  function retryLastMessage() {
+    const lastUser = [...messages].reverse().find((m) => m.role === "user" && !m.isStatus);
+    if (lastUser) void sendMessage(lastUser.content, false);
+  }
+
+  async function startNewConversation() {
+    if (isStreaming || isResumingHitl) return;
+    const oldThread = threadId;
+    clearAgentThread();
+    setThreadId(getOrCreateAgentThreadId());
+    setMessages([]);
+    setPendingInterrupt(null);
+    pendingMcpSessionRef.current = null;
+    setError(null);
+    setInput("");
+    // Best effort: also drop the server-side thread state; the new id works either way.
+    await deleteAgentThread(oldThread, mcpSessionId, accessToken).catch(() => undefined);
   }
 
   async function handleHitlDecision(approved: boolean) {
@@ -288,7 +405,8 @@ export function ChatPanel() {
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
+    // Korean IME: Enter that commits a composing syllable must not also send.
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       const text = input;
       setInput("");
@@ -296,6 +414,7 @@ export function ChatPanel() {
     }
   }
 
+  const visibleMessages = hydrated && ownsHistory ? messages : [];
   const isIdle = isAuthenticated && !isStreaming && !pendingInterrupt;
   const providerStates = [connections.saint, connections.lms, connections.library];
   const hasDegradedProvider = providerStates.includes("degraded");
@@ -346,111 +465,158 @@ export function ChatPanel() {
             </p>
           </div>
         </div>
-        <span
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-pill bg-muted px-3 py-1.5 text-[11.5px] font-semibold text-muted-foreground"
-        >
+        <div className="flex min-w-0 shrink items-center gap-1.5">
           <span
-            className={cn(
-              "h-[7px] w-[7px] rounded-full",
-              connectionTone,
-            )}
-            aria-hidden="true"
-          />
-          {connectionLabel}
-        </span>
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            title={connectionLabel}
+            className="inline-flex min-w-0 items-center gap-1.5 rounded-pill bg-muted px-3 py-1.5 text-[11.5px] font-semibold text-muted-foreground"
+          >
+            <span
+              className={cn(
+                "h-[7px] w-[7px] shrink-0 rounded-full",
+                connectionTone,
+              )}
+              aria-hidden="true"
+            />
+            <span className="truncate">{connectionLabel}</span>
+          </span>
+          {visibleMessages.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => void startNewConversation()}
+              disabled={isStreaming || isResumingHitl}
+              aria-label="새 대화 시작"
+              title="새 대화"
+              className="press inline-flex h-8 shrink-0 items-center gap-1 rounded-pill border border-border bg-surface px-2.5 text-[12px] font-semibold text-muted-foreground hover:text-foreground disabled:opacity-50"
+            >
+              <SquarePen size={14} aria-hidden="true" />
+              <span className="hidden sm:inline">새 대화</span>
+            </button>
+          ) : null}
+        </div>
       </header>
 
       {/* Thread (scrolls; composer stays pinned below) */}
-      <div
-        ref={threadRef}
-        className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain py-4"
-      >
-        {messages.length === 0 && !isStreaming ? (
-          <div className="flex flex-1 animate-fadeIn flex-col items-center justify-center gap-5 py-8 text-center">
-            <div className="flex flex-col items-center gap-2.5">
-              <span className="flex h-12 w-12 items-center justify-center rounded-card bg-primary-soft text-primary">
-                <Sparkles size={22} aria-hidden="true" />
-              </span>
-              <div>
-                <p className="text-[15px] font-bold text-foreground">무엇이든 물어보세요</p>
-                <p className="mt-0.5 text-[12.5px] text-subtle">추천 질문으로 바로 시작할 수 있어요</p>
-              </div>
-            </div>
-            <div className="flex max-w-xl flex-wrap justify-center gap-2">
-              {SAMPLE_PROMPTS.map((prompt) => (
-                <button
-                  key={prompt}
-                  type="button"
-                  onClick={() => void sendMessage(prompt)}
-                  disabled={isStreaming}
-                  className="press rounded-pill border border-border bg-surface px-4 py-2 text-[12.5px] font-semibold text-muted-foreground shadow-e1 hover:bg-muted hover:text-foreground"
-                >
-                  {prompt}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        {messages.map((message, index) => {
-          if (message.hitl === "approved") {
-            return <HitlDoneCard key={message.id} summary={message.content} />;
-          }
-          if (message.isStatus) {
-            // Spinner only while this is the latest step of an active stream;
-            // finished steps settle into a check pill.
-            const isRunning =
-              isStreaming && !streamingContent && index === messages.length - 1;
-            return (
-              <div key={message.id} className="flex justify-start" aria-live="polite">
-                <span className="inline-flex max-w-[85%] items-center gap-2 rounded-pill bg-muted px-3.5 py-2 text-[12.5px] font-medium text-muted-foreground">
-                  {isRunning ? (
-                    <Loader2 size={13} className="shrink-0 animate-spin text-primary" aria-hidden="true" />
-                  ) : (
-                    <CheckCircle2 size={13} className="shrink-0 text-success" aria-hidden="true" />
-                  )}
-                  <span className="break-words">{message.content}</span>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={threadRef}
+          onScroll={handleThreadScroll}
+          className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain py-4"
+        >
+          {visibleMessages.length === 0 && !isStreaming ? (
+            <div className="flex flex-1 animate-fadeIn flex-col items-center justify-center gap-5 py-8 text-center">
+              <div className="flex flex-col items-center gap-2.5">
+                <span className="flex h-12 w-12 items-center justify-center rounded-card bg-primary-soft text-primary">
+                  <Sparkles size={22} aria-hidden="true" />
                 </span>
+                <div>
+                  <p className="text-[15px] font-bold text-foreground">무엇이든 물어보세요</p>
+                  <p className="mt-0.5 text-[12.5px] text-subtle">추천 질문으로 바로 시작할 수 있어요</p>
+                </div>
               </div>
-            );
-          }
-          return <MessageBubble key={message.id} role={message.role} content={message.content} />;
-        })}
+              <div className="flex max-w-xl flex-wrap justify-center gap-2">
+                {SAMPLE_PROMPTS.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    onClick={() => void sendMessage(prompt)}
+                    disabled={isStreaming}
+                    className="press rounded-pill border border-border bg-surface px-4 py-2 text-[12.5px] font-semibold text-muted-foreground shadow-e1 hover:bg-muted hover:text-foreground"
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
-        {/* Streaming assistant message */}
-        {(isStreaming || streamingContent) && !pendingInterrupt ? (
-          <MessageBubble
-            role="assistant"
-            content={streamingContent}
-            isLoading={isStreaming && !streamingContent}
-          />
+          {visibleMessages.map((message, index) => {
+            if (message.hitl === "approved") {
+              return <HitlDoneCard key={message.id} summary={message.content} />;
+            }
+            if (message.isStatus) {
+              // Spinner only while this is the latest step of an active stream;
+              // finished steps settle into a check pill.
+              const isRunning =
+                isStreaming && !streamingContent && index === visibleMessages.length - 1;
+              return (
+                <div key={message.id} className="flex justify-start" aria-live="polite">
+                  <span className="inline-flex max-w-[85%] items-center gap-2 rounded-pill bg-muted px-3.5 py-2 text-[12.5px] font-medium text-muted-foreground">
+                    {isRunning ? (
+                      <Loader2 size={13} className="shrink-0 animate-spin text-primary" aria-hidden="true" />
+                    ) : (
+                      <CheckCircle2 size={13} className="shrink-0 text-success" aria-hidden="true" />
+                    )}
+                    <span className="break-words">{message.content}</span>
+                  </span>
+                </div>
+              );
+            }
+            return (
+            <MessageBubble
+              key={message.id}
+              role={message.role}
+              content={message.content}
+              copyable
+            />
+          );
+          })}
+
+          {/* Streaming assistant message */}
+          {(isStreaming || streamingContent) && !pendingInterrupt ? (
+            <MessageBubble
+              role="assistant"
+              content={streamingContent}
+              isLoading={isStreaming && !streamingContent}
+            />
+          ) : null}
+
+          {/* HITL approval card */}
+          {pendingInterrupt ? (
+            <HitlCard
+              interrupt={pendingInterrupt}
+              onApprove={() => void handleHitlDecision(true)}
+              onReject={() => void handleHitlDecision(false)}
+              isProcessing={isResumingHitl}
+            />
+          ) : null}
+
+          {error ? (
+            <div className="flex flex-wrap items-center justify-start gap-2">
+              <p
+                role="alert"
+                className="max-w-full break-words rounded-control border border-danger/30 bg-danger-bg px-3.5 py-2.5 text-[13px] font-medium text-danger"
+              >
+                {error}
+              </p>
+              {isIdle && error !== LOGIN_EXPIRED_MESSAGE ? (
+                <button
+                  type="button"
+                  onClick={retryLastMessage}
+                  className="press inline-flex h-8 items-center gap-1 rounded-pill border border-border bg-surface px-3 text-[12px] font-semibold text-muted-foreground hover:text-foreground"
+                >
+                  <RotateCcw size={13} aria-hidden="true" />
+                  다시 시도
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div />
+        </div>
+        {showJumpToLatest ? (
+          <button
+            type="button"
+            onClick={jumpToLatest}
+            aria-label="최신 메시지로 이동"
+            className="press absolute bottom-3 left-1/2 inline-flex h-9 -translate-x-1/2 animate-fadeIn items-center gap-1.5 rounded-pill border border-border bg-surface px-3.5 text-[12px] font-semibold text-muted-foreground shadow-e2 hover:text-foreground"
+          >
+            <ArrowDown size={14} aria-hidden="true" />
+            최신 메시지
+          </button>
         ) : null}
-
-        {/* HITL approval card */}
-        {pendingInterrupt ? (
-          <HitlCard
-            interrupt={pendingInterrupt}
-            onApprove={() => void handleHitlDecision(true)}
-            onReject={() => void handleHitlDecision(false)}
-            isProcessing={isResumingHitl}
-          />
-        ) : null}
-
-        {error ? (
-          <div className="flex justify-start">
-            <p
-              role="alert"
-              className="rounded-control border border-danger/30 bg-danger-bg px-3.5 py-2.5 text-[13px] font-medium text-danger"
-            >
-              {error}
-            </p>
-          </div>
-        ) : null}
-
-        <div />
       </div>
 
       {!isAuthenticated ? (
@@ -482,24 +648,38 @@ export function ChatPanel() {
             aria-label="채팅 메시지"
             className={cn(
               // 16px (text-base) on mobile keeps iOS Safari from auto-zooming the input.
-              "max-h-32 min-h-10 flex-1 resize-none self-center bg-transparent py-2 text-base leading-6 text-foreground sm:text-[14px]",
+              // field-sizing grows the box with its text up to max-h-32 (rows=1 elsewhere).
+              "max-h-32 min-h-10 flex-1 resize-none self-center bg-transparent py-2 text-base leading-6 text-foreground [field-sizing:content] sm:text-[14px]",
               "placeholder:text-subtle focus-visible:outline-none",
               "disabled:cursor-not-allowed disabled:opacity-50",
             )}
           />
-          <Button
-            type="submit"
-            size="icon"
-            className="h-10 w-10 shrink-0 rounded-pill"
-            disabled={!input.trim() || !isIdle}
-            aria-label="메시지 보내기"
-          >
-            {isStreaming ? (
-              <Loader2 size={18} className="animate-spin" aria-hidden="true" />
-            ) : (
-              <Send size={18} aria-hidden="true" />
-            )}
-          </Button>
+          {isStreaming && !isResumingHitl ? (
+            <Button
+              type="button"
+              size="icon"
+              variant="secondary"
+              className="h-10 w-10 shrink-0 rounded-pill"
+              onClick={stopStreaming}
+              aria-label="답변 생성 멈추기"
+            >
+              <Square size={15} className="fill-current" aria-hidden="true" />
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              size="icon"
+              className="h-10 w-10 shrink-0 rounded-pill"
+              disabled={!input.trim() || !isIdle}
+              aria-label="메시지 보내기"
+            >
+              {isResumingHitl ? (
+                <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Send size={18} aria-hidden="true" />
+              )}
+            </Button>
+          )}
         </div>
       </form>
     </section>

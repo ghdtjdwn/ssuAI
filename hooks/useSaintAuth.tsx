@@ -72,6 +72,10 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
         // 401 = anonymous visitor with no refresh cookie. Silent.
         if (!(error instanceof ApiError && error.httpStatus === 401)) {
           console.warn("ssuAI auth refresh failed", error);
+        } else {
+          // The session is gone (expired, or another person on this browser): its saved chat
+          // must not outlive it. Transient failures keep the history.
+          clearAgentThread();
         }
         setAccessToken(null);
         setUser(null);

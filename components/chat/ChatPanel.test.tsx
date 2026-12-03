@@ -97,7 +97,7 @@ function deferred<T>() {
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
-  sessionStorage.clear();
+  localStorage.clear();
   vi.mocked(createMcpWebSession).mockReset();
   vi.mocked(getMcpWebSessionStatus).mockReset();
   vi.mocked(readAgentStream).mockReset();
@@ -110,8 +110,74 @@ beforeEach(() => {
 });
 
 describe("ChatPanel", () => {
+  it("does not send while a Korean IME composition is committed with Enter", async () => {
+    setAuthState({
+      accessToken: "access-token",
+      isAuthenticated: true,
+      user: { enrollmentStatus: "재학", major: "컴퓨터학부", name: "홍길동", studentId: "20231234" },
+    });
+    vi.mocked(createMcpWebSession).mockResolvedValue({
+      expiresAt: "2099-06-30T01:00:00Z",
+      linkedProviders: ["SAINT"],
+      mcpSessionId: "mcp-session",
+    });
+
+    renderChat();
+    const textarea = await screen.findByLabelText("채팅 메시지");
+    await waitFor(() => expect(textarea).not.toBeDisabled());
+    fireEvent.change(textarea, { target: { value: "학식" } });
+    fireEvent.keyDown(textarea, { key: "Enter", isComposing: true });
+
+    expect(startAgentStream).not.toHaveBeenCalled();
+    expect(textarea).toHaveValue("학식");
+  });
+
+  function saveHistory(owner: string) {
+    localStorage.setItem(THREAD_ID_KEY, "saved-thread");
+    localStorage.setItem(
+      "ssuagent_messages",
+      JSON.stringify({
+        threadId: "saved-thread",
+        owner,
+        messages: [
+          { id: "m1", role: "user", content: "내일 학식 알려줘" },
+          { id: "m2", role: "assistant", content: "학생식당은 제육볶음이에요." },
+        ],
+      }),
+    );
+  }
+
+  const SIGNED_IN = {
+    accessToken: "access-token",
+    isAuthenticated: true,
+    user: { enrollmentStatus: "재학", major: "컴퓨터학부", name: "홍길동", studentId: "20231234" },
+  };
+
+  it("restores the saved conversation of the signed-in owner after leaving the page", async () => {
+    saveHistory("20231234");
+    setAuthState(SIGNED_IN);
+
+    renderChat();
+
+    expect(await screen.findByText("내일 학식 알려줘")).toBeInTheDocument();
+    expect(screen.getByText("학생식당은 제육볶음이에요.")).toBeInTheDocument();
+  });
+
+  it("never shows a saved conversation to a visitor or to another account", async () => {
+    saveHistory("20239999");
+    setAuthState(SIGNED_IN);
+    const { rerender } = renderChat();
+    expect(await screen.findByText("무엇이든 물어보세요")).toBeInTheDocument();
+    expect(screen.queryByText("내일 학식 알려줘")).not.toBeInTheDocument();
+
+    saveHistory("20231234");
+    setAuthState({ accessToken: null, isAuthenticated: false, user: null });
+    rerender(<ChatPanel />);
+    expect(screen.queryByText("내일 학식 알려줘")).not.toBeInTheDocument();
+  });
+
   it("resets the agent thread and clears MCP session state after logout", async () => {
-    sessionStorage.setItem(THREAD_ID_KEY, "thread-before-logout");
+    localStorage.setItem(THREAD_ID_KEY, "thread-before-logout");
     setAuthState({
       accessToken: "access-token",
       isAuthenticated: true,
@@ -130,7 +196,7 @@ describe("ChatPanel", () => {
 
     const { rerender } = renderChat();
 
-    expect(sessionStorage.getItem(THREAD_ID_KEY)).toBe("thread-before-logout");
+    expect(localStorage.getItem(THREAD_ID_KEY)).toBe("thread-before-logout");
     expect(await screen.findByText("개인 서비스 2/3 연결")).toBeInTheDocument();
 
     setAuthState({
@@ -141,9 +207,9 @@ describe("ChatPanel", () => {
     rerender(<ChatPanel />);
 
     await waitFor(() => {
-      expect(sessionStorage.getItem(THREAD_ID_KEY)).not.toBe("thread-before-logout");
+      expect(localStorage.getItem(THREAD_ID_KEY)).not.toBe("thread-before-logout");
     });
-    expect(sessionStorage.getItem(THREAD_ID_KEY)).toBeTruthy();
+    expect(localStorage.getItem(THREAD_ID_KEY)).toBeTruthy();
     await waitFor(() => {
       expect(screen.getByText("공개 도구 모드")).toBeInTheDocument();
     });
@@ -151,7 +217,7 @@ describe("ChatPanel", () => {
 
   it("self-heals a 403 by abandoning the orphaned thread and retrying once", async () => {
     // A stale thread from a prior mcp_session is now owned by someone else.
-    sessionStorage.setItem(THREAD_ID_KEY, "stale-thread");
+    localStorage.setItem(THREAD_ID_KEY, "stale-thread");
     setLibraryAuthState({ isConnected: true });
     setAuthState({
       accessToken: "access-token",
@@ -192,7 +258,7 @@ describe("ChatPanel", () => {
     expect(retryThread).not.toBe("stale-thread");
     expect(vi.mocked(startAgentStream).mock.calls[0][3]).toBe(true);
     expect(vi.mocked(startAgentStream).mock.calls[1][3]).toBe(true);
-    expect(sessionStorage.getItem(THREAD_ID_KEY)).toBe(retryThread);
+    expect(localStorage.getItem(THREAD_ID_KEY)).toBe(retryThread);
     // The 403 was healed, so no error surfaces to the user.
     expect(
       screen.queryByText(/returned 403/),
@@ -221,7 +287,7 @@ describe("ChatPanel", () => {
   });
 
   it("keeps an existing anonymous thread on first mount", () => {
-    sessionStorage.setItem(THREAD_ID_KEY, "anonymous-thread");
+    localStorage.setItem(THREAD_ID_KEY, "anonymous-thread");
     setAuthState({
       accessToken: null,
       isAuthenticated: false,
@@ -230,7 +296,7 @@ describe("ChatPanel", () => {
 
     renderChat();
 
-    expect(sessionStorage.getItem(THREAD_ID_KEY)).toBe("anonymous-thread");
+    expect(localStorage.getItem(THREAD_ID_KEY)).toBe("anonymous-thread");
     expect(createMcpWebSession).not.toHaveBeenCalled();
   });
 
@@ -301,6 +367,7 @@ describe("ChatPanel", () => {
         "saint-mcp-session",
         false,
         "access-token",
+        expect.any(AbortSignal),
       );
     });
 
@@ -412,6 +479,7 @@ describe("ChatPanel", () => {
         "stable-mcp-session",
         false,
         "access-token-after-refresh",
+        expect.any(AbortSignal),
       );
     });
 
@@ -490,6 +558,7 @@ describe("ChatPanel", () => {
         "stable-session",
         false,
         "access-token",
+        expect.any(AbortSignal),
       );
     });
 
@@ -729,6 +798,7 @@ describe("ChatPanel", () => {
         "library-session-after-refresh",
         true,
         "access-token",
+        expect.any(AbortSignal),
       );
     });
 
@@ -864,6 +934,7 @@ describe("ChatPanel", () => {
         "mcp-session",
         true,
         "access-token",
+        expect.any(AbortSignal),
       );
     });
 

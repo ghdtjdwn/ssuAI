@@ -30,14 +30,15 @@ interface SpaceEntry {
   zone: LibrarySeatZone;
 }
 
-/** "오픈열람실(2F)" → { name: "오픈열람실", floorTag: "2F" } */
+/** "오픈열람실(2F)" → { name: "오픈열람실", floorTag: "2F" }; "스터디존(B1)" → floorTag "B1" */
 function splitZoneLabel(label: string, floorLabel: string) {
-  const match = label.match(/^(.*?)\s*\((\d+\s*F)\)\s*$/i);
+  const match = label.match(/^(.*?)\s*\((\d+\s*F|B\d+F?)\)\s*$/i);
   if (match) return { name: match[1], floorTag: match[2].replace(/\s/g, "") };
   return { name: label, floorTag: floorLabel };
 }
 
-function availabilityBadge(available: number, total: number) {
+function availabilityBadge({ available, total, unavailableMessage }: LibrarySeatZone) {
+  if (unavailableMessage) return { label: "운영 안 함", variant: "secondary" as const };
   if (total > 0 && available <= 0) return { label: "만석", variant: "destructive" as const };
   if (total > 0 && available / total >= 0.4) return { label: "여유", variant: "success" as const };
   return { label: "혼잡", variant: "warning" as const };
@@ -151,15 +152,21 @@ export default function LibraryPage() {
   const registerWaitMutation = useRegisterWait();
   const recommendationRef = useRef<HTMLDivElement>(null);
 
+  const floorB1 = useLibrarySeatStatus(-1);
   const floor2 = useLibrarySeatStatus(2);
   const floor5 = useLibrarySeatStatus(5);
   const floor6 = useLibrarySeatStatus(6);
-  const queries = [floor2, floor5, floor6] as const;
+  const queries = [floorB1, floor2, floor5, floor6] as const;
 
   // react-query v5 refetch is referentially stable.
+  const { refetch: refetchFloorB1 } = floorB1;
   const { refetch: refetchFloor2 } = floor2;
   const { refetch: refetchFloor5 } = floor5;
   const { refetch: refetchFloor6 } = floor6;
+  useLibrarySeatSse(
+    -1,
+    useCallback(() => void refetchFloorB1(), [refetchFloorB1]),
+  );
   useLibrarySeatSse(
     2,
     useCallback(() => void refetchFloor2(), [refetchFloor2]),
@@ -192,10 +199,11 @@ export default function LibraryPage() {
   const firstError = errorDetails.find((d) => d !== null && d.code !== "LIBRARY_SESSION_REQUIRED");
 
   const refetchAll = useCallback(() => {
+    void refetchFloorB1();
     void refetchFloor2();
     void refetchFloor5();
     void refetchFloor6();
-  }, [refetchFloor2, refetchFloor5, refetchFloor6]);
+  }, [refetchFloorB1, refetchFloor2, refetchFloor5, refetchFloor6]);
 
   const currentSpace = spaces.find((s) => s.key === libSpace) ?? null;
   const effectiveView: LibView = libView === "space" && !currentSpace ? "overview" : libView;
@@ -240,7 +248,7 @@ export default function LibraryPage() {
       {/* ── 실시간 좌석 현황 ─────────────────────────────── */}
       <section
         aria-label="도서관 좌석 현황"
-        className="rounded-card border border-hairline bg-surface p-5 shadow-e1"
+        className="rounded-card border border-hairline bg-surface p-4 shadow-e1 sm:p-5"
       >
         <div className="mb-4 flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -300,7 +308,7 @@ export default function LibraryPage() {
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
                   {spaces.map((space) => {
                     const { name, floorTag } = splitZoneLabel(space.zone.label, space.floorLabel);
-                    const badge = availabilityBadge(space.zone.available, space.zone.total);
+                    const badge = availabilityBadge(space.zone);
                     return (
                       <button
                         key={space.key}
@@ -344,15 +352,15 @@ export default function LibraryPage() {
 
                 {currentSpace.zone.seats.length > 0 ? (
                   <>
-                    <SeatDotGrid
-                      zone={currentSpace.zone}
-                      columns={10}
-                    />
-                    <SeatDotLegend />
-                    <Button variant="outline" className="w-full" onClick={scrollToRecommendations}>
-                      <Armchair size={16} aria-hidden />
-                      추천 좌석 보기
-                    </Button>
+                      <SeatDotGrid
+                        zone={currentSpace.zone}
+                        columns={10}
+                      />
+                      <SeatDotLegend />
+                      <Button variant="outline" className="w-full" onClick={scrollToRecommendations}>
+                        <Armchair size={16} aria-hidden />
+                        추천 좌석 보기
+                      </Button>
                   </>
                 ) : (
                   <>
@@ -369,26 +377,37 @@ export default function LibraryPage() {
                   </>
                 )}
 
-                <div ref={recommendationRef} className="scroll-mt-20 border-t border-hairline pt-3.5">
-                  <h3 className="mb-1 text-[13.5px] font-bold text-foreground">추천 좌석 예약</h3>
-                  <SeatRecommendationPanel
-                    floor={currentSpace.floor}
-                    onReservationSuccess={refetchAll}
-                  />
-                </div>
+                {currentSpace.zone.unavailableMessage ? (
+                  <div
+                    role="status"
+                    className="rounded-control bg-muted/60 px-4 py-3 text-[12.5px] leading-relaxed text-muted-foreground"
+                  >
+                    {currentSpace.zone.unavailableMessage} 지금은 이 공간의 좌석을 예약할 수 없어요.
+                  </div>
+                ) : (
+                  <>
+                  <div ref={recommendationRef} className="scroll-mt-20 border-t border-hairline pt-3.5">
+                    <h3 className="mb-1 text-[13.5px] font-bold text-foreground">추천 좌석 예약</h3>
+                    <SeatRecommendationPanel
+                      floor={currentSpace.floor}
+                      onReservationSuccess={refetchAll}
+                    />
+                  </div>
 
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full"
-                  disabled={registerWaitMutation.isPending}
-                  onClick={() => void handleRegisterWait(currentSpace.floor)}
-                >
-                  <Hourglass size={14} aria-hidden />
-                  {registerWaitMutation.isPending
-                    ? "대기 등록 중..."
-                    : `이 층(${currentSpace.floorLabel}) 좌석 대기 등록`}
-                </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    disabled={registerWaitMutation.isPending}
+                    onClick={() => void handleRegisterWait(currentSpace.floor)}
+                  >
+                    <Hourglass size={14} aria-hidden />
+                    {registerWaitMutation.isPending
+                      ? "대기 등록 중..."
+                      : `이 층(${currentSpace.floorLabel}) 좌석 대기 등록`}
+                  </Button>
+                  </>
+                )}
               </div>
             ) : null}
 
@@ -397,7 +416,7 @@ export default function LibraryPage() {
               <div className="flex flex-col gap-3">
                 {spaces.map((space) => {
                   const { name, floorTag } = splitZoneLabel(space.zone.label, space.floorLabel);
-                  const badge = availabilityBadge(space.zone.available, space.zone.total);
+                  const badge = availabilityBadge(space.zone);
                   return (
                     <div
                       key={space.key}

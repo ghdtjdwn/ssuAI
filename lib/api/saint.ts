@@ -3,6 +3,7 @@ import type {
   ChapelInfo,
   GradesResponse,
   GraduationStatus,
+  ScheduleEntry,
   ScheduleResponse,
   ScholarshipEntry,
 } from "./types";
@@ -11,10 +12,52 @@ function authHeader(token: string) {
   return { Authorization: `Bearer ${token}` };
 }
 
-export function getSaintSchedule(accessToken: string) {
-  return fetchJson<ScheduleResponse>("/api/saint/schedule", {
+/** Backend timetable row: one course grouped across its weekly meeting slots. */
+interface CourseScheduleWire {
+  course: string;
+  professor: string;
+  meetings: {
+    dayOfWeek: number;
+    dayLabel: string;
+    period: number | null;
+    timeRange: string;
+    room: string | null;
+  }[];
+}
+
+type ScheduleWire = Omit<ScheduleResponse, "terms"> & {
+  terms: { year: number; term: number; entries: CourseScheduleWire[] }[];
+};
+
+/** Flattens grouped courses into one entry per weekly meeting, the shape every view renders. */
+export function flattenSchedule(wire: ScheduleWire): ScheduleResponse {
+  return {
+    ...wire,
+    terms: (wire.terms ?? []).map((term) => ({
+      ...term,
+      entries: (term.entries ?? []).flatMap((course) =>
+        (course.meetings ?? []).map(
+          (meeting): ScheduleEntry => ({
+            dayOfWeek: meeting.dayOfWeek,
+            dayLabel: meeting.dayLabel,
+            // Unparseable time ranges have no period; sort them after the numbered ones.
+            period: meeting.period ?? 99,
+            timeRange: meeting.timeRange,
+            course: course.course,
+            professor: course.professor,
+            room: meeting.room ?? "",
+          }),
+        ),
+      ),
+    })),
+  };
+}
+
+export async function getSaintSchedule(accessToken: string) {
+  const wire = await fetchJson<ScheduleWire>("/api/saint/schedule", {
     headers: authHeader(accessToken),
   });
+  return flattenSchedule(wire);
 }
 
 export function getSaintGrades(accessToken: string) {

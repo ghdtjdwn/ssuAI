@@ -11,23 +11,25 @@ export interface ZoneWithFloor extends LibrarySeatZone {
 }
 
 /**
- * Aggregates seat status for every library floor (2/5/6) into a flat zone
+ * Aggregates seat status for every library floor (B1/2/5/6) into a flat zone
  * list so home surfaces (hero summary, priority card, seats widget) can
  * reason about "the most available space right now" without picking a floor.
  * React Query dedupes the underlying ["library","seats",floor] queries with
  * the library screen; SSE pushes keep the numbers live.
  */
 export function useLibraryZones() {
+  const b1 = useLibrarySeatStatus(-1);
   const f2 = useLibrarySeatStatus(2);
   const f5 = useLibrarySeatStatus(5);
   const f6 = useLibrarySeatStatus(6);
 
   // useLibrarySeatSse keeps the latest callback in a ref, so inline closures are fine.
+  useLibrarySeatSse(-1, () => void b1.refetch());
   useLibrarySeatSse(2, () => void f2.refetch());
   useLibrarySeatSse(5, () => void f5.refetch());
   useLibrarySeatSse(6, () => void f6.refetch());
 
-  const queries = [f2, f5, f6];
+  const queries = [b1, f2, f5, f6];
 
   const zones: ZoneWithFloor[] = queries.flatMap((q) =>
     q.data
@@ -51,6 +53,7 @@ export function useLibraryZones() {
   );
 
   const refetchAll = () => {
+    void b1.refetch();
     void f2.refetch();
     void f5.refetch();
     void f6.refetch();

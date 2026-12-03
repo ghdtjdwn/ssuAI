@@ -126,7 +126,7 @@ export function SeatRecommendationPanel({
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="font-mono text-[13.5px] font-bold text-foreground">{seat.label}</span>
                 <Badge variant="secondary" className="shrink-0">
-                  {floor}F
+                  {floor === -1 ? "B1" : `${floor}F`}
                 </Badge>
                 <div className="min-w-0">
                   <p className="truncate text-[12px] text-muted-foreground">{seat.roomName}</p>

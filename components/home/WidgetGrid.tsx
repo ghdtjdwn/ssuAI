@@ -12,7 +12,7 @@ interface WidgetGridProps {
   onOpenEditor: () => void;
 }
 
-/** "오늘 요약" header + customizable widget grid (desktop 3-col, mobile 1-col). */
+/** "오늘 요약" header + customizable widget grid (desktop 3-col, tablet 2-col, mobile 1-col). */
 export function WidgetGrid({ controller, onOpenEditor }: WidgetGridProps) {
   const { layout, visibleCount } = controller;
   const visible = layout.order
@@ -51,7 +51,7 @@ export function WidgetGrid({ controller, onOpenEditor }: WidgetGridProps) {
       ) : (
         <div
           className={cn(
-            "grid grid-cols-1 lg:grid-cols-3",
+            "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3",
             layout.density === "compact"
               ? "gap-2.5 [&_[data-widget-frame]]:p-3"
               : "gap-3.5",
@@ -64,7 +64,7 @@ export function WidgetGrid({ controller, onOpenEditor }: WidgetGridProps) {
                 key={def.id}
                 className={cn(
                   "min-w-0 animate-fadeUp",
-                  layout.span[def.id] === 2 && "lg:col-span-2",
+                  layout.span[def.id] === 2 && "md:col-span-2",
                 )}
               >
                 <Widget />

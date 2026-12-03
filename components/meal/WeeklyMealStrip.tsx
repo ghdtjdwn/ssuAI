@@ -50,8 +50,9 @@ export function WeeklyMealStrip({ days, emptyTitle, emptyDescription }: WeeklyMe
   }
 
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+    // Narrow cards swipe through the days in one row; wide ones lay them out as a 5-column grid.
+    <div className="space-y-3 [container-type:inline-size]">
+      <div className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [@container(min-width:36rem)]:mx-0 [@container(min-width:36rem)]:grid [@container(min-width:36rem)]:grid-cols-5 [@container(min-width:36rem)]:overflow-visible [@container(min-width:36rem)]:px-0 [@container(min-width:36rem)]:pb-0 [&::-webkit-scrollbar]:hidden">
         {days.map((day) => {
           const active = day.date === selectedDay?.date;
           const sortedMeals = sortMeals(day);
@@ -62,7 +63,7 @@ export function WeeklyMealStrip({ days, emptyTitle, emptyDescription }: WeeklyMe
               aria-pressed={active}
               onClick={() => setSelectedDate(day.date)}
               className={cn(
-                "press flex min-h-[76px] flex-col items-start gap-1.5 rounded-[12px] border p-2.5 text-left transition-colors",
+                "press flex min-h-[76px] w-[6.5rem] shrink-0 snap-start flex-col items-start gap-1.5 rounded-[12px] border p-2.5 text-left transition-colors [@container(min-width:36rem)]:w-auto",
                 active
                   ? "border-transparent bg-primary text-primary-foreground shadow-e2"
                   : "border-hairline bg-surface hover:bg-muted",
