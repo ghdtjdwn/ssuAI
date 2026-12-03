@@ -164,8 +164,8 @@ export function ChatWidget() {
   }, [open, close]);
 
   const rect = fitRect(layout.rect ?? defaultRect(viewportW, viewportH), viewportW, viewportH);
-  // Above the phone tab bar (67px + safe area) unless the user moved the launcher.
-  const launcherBottomPx = layout.launcherBottom ?? 83;
+  // Clear of the phone tab bar (67px + safe area) unless the user moved the launcher.
+  const launcherBottomPx = Math.max(layout.launcherBottom ?? 100, 100);
   const isMaximized = isDesktop
     ? rect.w >= viewportW - MARGIN * 2 && rect.h >= viewportH - MARGIN * 2
     : layout.sheet >= 0.97;
@@ -222,7 +222,7 @@ export function ChatWidget() {
         launcherDragged.current = true;
         update({
           ...layoutRef.current,
-          launcherBottom: clamp(start - dy, 76, viewportH - 140),
+          launcherBottom: clamp(start - dy, 100, viewportH - 140),
         });
       },
       () => saveLayout(layoutRef.current),
