@@ -18,6 +18,9 @@ const MARGIN = 8;
 const MIN_W = 320;
 const MIN_H = 380;
 const DESKTOP_QUERY = "(min-width: 640px)";
+// AppShell shows the bottom tab bar below lg; the launcher must stay above it.
+const TAB_BAR_QUERY = "(max-width: 1023.98px)";
+const LAUNCHER_ABOVE_TAB_BAR_PX = 100;
 // Pointer travel that turns a press on the launcher into a drag instead of a click.
 const DRAG_THRESHOLD_PX = 6;
 
@@ -73,16 +76,18 @@ export function fitRect(rect: Rect, viewportW: number, viewportH: number): Rect 
   };
 }
 
-function defaultRect(viewportW: number, viewportH: number): Rect {
+function defaultRect(viewportW: number, viewportH: number, launcherBottom: number): Rect {
   const w = 400;
-  const h = Math.min(640, viewportH - 120);
-  return fitRect({ x: viewportW - w - 24, y: viewportH - h - 96, w, h }, viewportW, viewportH);
+  // Open just above the launcher (56px tall) with a 16px gap.
+  const gap = launcherBottom + 56 + 16;
+  const h = Math.min(640, viewportH - gap - 24);
+  return fitRect({ x: viewportW - w - 24, y: viewportH - h - gap, w, h }, viewportW, viewportH);
 }
 
 function subscribeMedia(callback: () => void) {
-  const media = window.matchMedia(DESKTOP_QUERY);
-  media.addEventListener("change", callback);
-  return () => media.removeEventListener("change", callback);
+  const queries = [DESKTOP_QUERY, TAB_BAR_QUERY].map((query) => window.matchMedia(query));
+  queries.forEach((media) => media.addEventListener("change", callback));
+  return () => queries.forEach((media) => media.removeEventListener("change", callback));
 }
 
 function subscribeViewport(callback: () => void) {
@@ -122,6 +127,11 @@ export function ChatWidget() {
     subscribeMedia,
     () => window.matchMedia(DESKTOP_QUERY).matches,
     () => true,
+  );
+  const hasTabBar = useSyncExternalStore(
+    subscribeMedia,
+    () => window.matchMedia(TAB_BAR_QUERY).matches,
+    () => false,
   );
   const viewport = useSyncExternalStore(
     subscribeViewport,
@@ -163,9 +173,15 @@ export function ChatWidget() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, close]);
 
-  const rect = fitRect(layout.rect ?? defaultRect(viewportW, viewportH), viewportW, viewportH);
-  // Clear of the phone tab bar (67px + safe area) unless the user moved the launcher.
-  const launcherBottomPx = Math.max(layout.launcherBottom ?? 100, 100);
+  // Phones may drag the launcher higher; it never goes below the tab bar.
+  const launcherBottomPx = hasTabBar
+    ? Math.max(isDesktop ? 0 : (layout.launcherBottom ?? 0), LAUNCHER_ABOVE_TAB_BAR_PX)
+    : 24;
+  const rect = fitRect(
+    layout.rect ?? defaultRect(viewportW, viewportH, launcherBottomPx),
+    viewportW,
+    viewportH,
+  );
   const isMaximized = isDesktop
     ? rect.w >= viewportW - MARGIN * 2 && rect.h >= viewportH - MARGIN * 2
     : layout.sheet >= 0.97;
@@ -222,7 +238,7 @@ export function ChatWidget() {
         launcherDragged.current = true;
         update({
           ...layoutRef.current,
-          launcherBottom: clamp(start - dy, 100, viewportH - 140),
+          launcherBottom: clamp(start - dy, LAUNCHER_ABOVE_TAB_BAR_PX, viewportH - 140),
         });
       },
       () => saveLayout(layoutRef.current),
@@ -234,7 +250,7 @@ export function ChatWidget() {
       ? {
           ...layout,
           rect: isMaximized
-            ? defaultRect(viewportW, viewportH)
+            ? defaultRect(viewportW, viewportH, launcherBottomPx)
             : { x: MARGIN, y: MARGIN, w: viewportW - MARGIN * 2, h: viewportH - MARGIN * 2 },
         }
       : { ...layout, sheet: isMaximized ? DEFAULT_LAYOUT.sheet : 1 };
@@ -344,9 +360,9 @@ export function ChatWidget() {
           aria-expanded={open}
           aria-controls={mounted ? "ssuai-chat-widget" : undefined}
           className={cn(
-            "press fixed right-4 z-50 flex h-14 w-14 touch-none items-center justify-center rounded-full bg-primary text-white shadow-[0_6px_20px_rgba(11,77,162,.35)] transition-transform hover:scale-105 sm:bottom-6 sm:right-6",
+            "press fixed right-4 z-50 flex h-14 w-14 touch-none items-center justify-center rounded-full bg-primary text-white shadow-[0_6px_20px_rgba(11,77,162,.35)] transition-transform hover:scale-105 sm:right-6",
           )}
-          style={isDesktop ? undefined : { bottom: `calc(${launcherBottomPx}px + env(safe-area-inset-bottom))` }}
+          style={{ bottom: `calc(${launcherBottomPx}px + env(safe-area-inset-bottom))` }}
         >
           {open ? <X size={24} aria-hidden="true" /> : <MessageCircle size={26} aria-hidden="true" />}
         </button>
