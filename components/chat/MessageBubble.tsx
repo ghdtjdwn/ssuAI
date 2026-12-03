@@ -1,5 +1,5 @@
-import { Download, ExternalLink, Loader2 } from "lucide-react";
-import { memo, type ReactNode } from "react";
+import { Check, Copy, Download, ExternalLink, Loader2 } from "lucide-react";
+import { memo, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -10,6 +10,34 @@ interface MessageBubbleProps {
   content: string;
   isLoading?: boolean;
   model?: string | null;
+  /** Show a copy action under a finished assistant answer. */
+  copyable?: boolean;
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard can be blocked (insecure context, denied permission); the text stays selectable.
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void copy()}
+      aria-label={copied ? "복사됨" : "답변 복사"}
+      className="press mt-1 inline-flex h-7 items-center gap-1 rounded-control px-1.5 text-[11.5px] font-medium text-subtle hover:bg-muted hover:text-foreground"
+    >
+      {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+      {copied ? "복사됨" : "복사"}
+    </button>
+  );
 }
 
 const LINK_PATTERN =
@@ -140,11 +168,17 @@ export const MessageBubble = memo(function MessageBubble({
   content,
   isLoading = false,
   model,
+  copyable = false,
 }: MessageBubbleProps) {
   const isUser = role === "user";
 
   return (
-    <div className={cn("flex w-full animate-fadeIn", isUser ? "justify-end" : "justify-start")}>
+    <div
+      className={cn(
+        "flex w-full animate-fadeIn flex-col",
+        isUser ? "items-end" : "items-start",
+      )}
+    >
       <div
         className={cn(
           "max-w-[min(42rem,85%)] break-words px-4 py-3 text-[15px] leading-[1.55]",
@@ -169,6 +203,7 @@ export const MessageBubble = memo(function MessageBubble({
           </>
         )}
       </div>
+      {copyable && !isUser && !isLoading && content ? <CopyButton text={content} /> : null}
     </div>
   );
 });

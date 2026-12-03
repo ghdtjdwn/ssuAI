@@ -107,9 +107,11 @@ export async function startAgentStream(
   mcpSessionId: string | null,
   libraryConnected: boolean,
   accessToken: string | null,
+  signal?: AbortSignal,
 ): Promise<Response> {
   const response = await fetch(`${AGENT_PROXY_BASE}/stream`, {
     method: "POST",
+    signal,
     headers: {
       "Content-Type": "application/json",
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
@@ -135,9 +137,11 @@ export async function resumeAgentStream(
   mcpSessionId: string | null,
   libraryConnected: boolean,
   accessToken: string | null,
+  signal?: AbortSignal,
 ): Promise<Response> {
   const response = await fetch(`${AGENT_PROXY_BASE}/resume`, {
     method: "POST",
+    signal,
     headers: {
       "Content-Type": "application/json",
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),

@@ -1,28 +1,74 @@
 import { safeRandomId } from "@/lib/utils";
 
 /**
- * The LangGraph conversation thread id the chat UI sends to ssuAgent.
+ * The LangGraph conversation thread id the chat UI sends to ssuAgent, and the
+ * visible messages of that thread.
  *
- * ssuAgent binds each thread to the mcp_session_id that first used it and
- * returns 403 on an owner mismatch. The mcp session rotates on every SSO
- * re-login, so a thread id that survives logout would lock the *same user*
- * out of their own conversation after they reconnect. The id therefore
- * lives in sessionStorage and MUST be cleared whenever the u-SAINT session
- * ends — `useSaintAuth.logout()` calls {@link clearAgentThread} so the
- * clear happens even when the chat tab is not mounted.
+ * Both live in localStorage so a conversation survives leaving the chat tab,
+ * a reload, or opening the app in another window. ssuAgent binds each thread
+ * to the mcp_session_id that first used it and returns 403 on an owner
+ * mismatch. The mcp session rotates on every SSO re-login, so a thread that
+ * survives logout would lock the *same user* out of their own conversation
+ * after they reconnect, and its messages must not reach the next account on
+ * this browser. Both are therefore cleared whenever the u-SAINT session ends —
+ * `useSaintAuth.logout()` calls {@link clearAgentThread} so the clear happens
+ * even when the chat tab is not mounted.
  */
 export const AGENT_THREAD_ID_KEY = "ssuagent_thread_id";
+export const AGENT_MESSAGES_KEY = "ssuagent_messages";
+// Keeps localStorage small; older turns stay in the agent's own thread state.
+const MAX_STORED_MESSAGES = 100;
 
 export function getOrCreateAgentThreadId(): string {
   if (typeof window === "undefined") return safeRandomId();
-  const stored = sessionStorage.getItem(AGENT_THREAD_ID_KEY);
+  const stored = localStorage.getItem(AGENT_THREAD_ID_KEY);
   if (stored) return stored;
   const fresh = safeRandomId();
-  sessionStorage.setItem(AGENT_THREAD_ID_KEY, fresh);
+  localStorage.setItem(AGENT_THREAD_ID_KEY, fresh);
   return fresh;
+}
+
+export interface StoredAgentHistory<T> {
+  threadId: string;
+  /** studentId of the account that wrote the history; another account never sees it. */
+  owner: string;
+  messages: T[];
+}
+
+/** The saved conversation, or null when none is stored or it cannot be read. */
+export function loadAgentHistory<T>(): StoredAgentHistory<T> | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const parsed = JSON.parse(localStorage.getItem(AGENT_MESSAGES_KEY) ?? "null") as Partial<
+      StoredAgentHistory<T>
+    > | null;
+    return parsed &&
+      typeof parsed.threadId === "string" &&
+      typeof parsed.owner === "string" &&
+      Array.isArray(parsed.messages)
+      ? (parsed as StoredAgentHistory<T>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAgentHistory<T>(history: StoredAgentHistory<T>): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(
+      AGENT_MESSAGES_KEY,
+      JSON.stringify({ ...history, messages: history.messages.slice(-MAX_STORED_MESSAGES) }),
+    );
+  } catch {
+    // Quota or privacy-mode failures only cost the saved history, never the live chat.
+  }
 }
 
 export function clearAgentThread(): void {
   if (typeof window === "undefined") return;
+  localStorage.removeItem(AGENT_THREAD_ID_KEY);
+  localStorage.removeItem(AGENT_MESSAGES_KEY);
+  // Earlier builds kept the thread id per tab.
   sessionStorage.removeItem(AGENT_THREAD_ID_KEY);
 }

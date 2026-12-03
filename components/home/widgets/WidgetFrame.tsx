@@ -32,7 +32,8 @@ export function WidgetFrame({
     <section
       data-widget-frame
       className={cn(
-        "flex h-full flex-col rounded-card border border-hairline bg-surface p-4 shadow-e1 transition-[padding] duration-200",
+        // Inline-size container: widget bodies lay out by their own width, not the viewport's.
+        "flex h-full flex-col rounded-card border border-hairline bg-surface p-4 shadow-e1 transition-[padding] duration-200 [container-type:inline-size]",
         className,
       )}
     >

@@ -24,7 +24,7 @@ export function LibrarySeatsWidget() {
   } else {
     body = (
       <div>
-        <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+        <div className="grid gap-x-6 gap-y-3 [@container(min-width:30rem)]:grid-cols-2">
           {zones.map((zone) => {
             const tone = seatTone(zone.available, zone.total);
             return (

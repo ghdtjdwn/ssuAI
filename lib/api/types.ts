@@ -76,7 +76,8 @@ export interface CampusFacilityListResponse {
   facilities: CampusFacility[];
 }
 
-export type LibraryFloorCode = 2 | 5 | 6;
+/** -1 is the basement (B1) study zone. */
+export type LibraryFloorCode = -1 | 2 | 5 | 6;
 
 export interface LibrarySeatItem {
   id: string;
@@ -90,6 +91,8 @@ export interface LibrarySeatZone {
   available: number;
   seatIds: string[];
   seats: LibrarySeatItem[];
+  /** Upstream notice when the room is not taking reservations; absent or null when open. */
+  unavailableMessage?: string | null;
 }
 
 export interface LibrarySeatStatusResponse {

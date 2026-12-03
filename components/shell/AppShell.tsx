@@ -205,11 +205,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Page content */}
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 lg:pb-10">
           {children}
-          <footer className="mt-10 border-t border-hairline pt-4 text-[11.5px] text-subtle">
-            <Link href="/privacy" className="hover:text-muted-foreground hover:underline">
-              개인정보 처리방침
-            </Link>
-          </footer>
+          {/* The chat page fills the viewport; a footer below it would scroll the whole page. */}
+          {pathname === "/chat" ? null : (
+            <footer className="mt-10 border-t border-hairline pt-4 text-[11.5px] text-subtle">
+              <Link href="/privacy" className="hover:text-muted-foreground hover:underline">
+                개인정보 처리방침
+              </Link>
+            </footer>
+          )}
         </main>
 
         {/* Mobile bottom tab bar */}

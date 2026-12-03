@@ -284,10 +284,16 @@ export function PriorityCards() {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-      {deadlineCard}
-      {seatCard}
-      {chapelCard}
+    // Mobile: one swipeable row (snap per card) so the widgets stay above the fold;
+    // md+: the three cards sit side by side.
+    <div
+      className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:scroll-px-6 sm:px-6 md:mx-0 md:grid md:grid-cols-3 md:gap-3.5 md:overflow-visible md:px-0 md:pb-0 [&::-webkit-scrollbar]:hidden"
+    >
+      {[deadlineCard, seatCard, chapelCard].map((card, index) => (
+        <div key={index} className="flex w-[82%] max-w-[22rem] shrink-0 snap-start flex-col md:w-auto md:max-w-none [&>*]:flex-1">
+          {card}
+        </div>
+      ))}
       {showLibraryLogin ? (
         <LibraryLoginModal onClose={() => setShowLibraryLogin(false)} />
       ) : null}

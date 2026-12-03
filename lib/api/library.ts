@@ -41,10 +41,11 @@ const librarySeatZoneSchema: z.ZodType<LibrarySeatZone> = z.looseObject({
   available: z.number(),
   seatIds: z.array(z.string()),
   seats: z.array(librarySeatItemSchema),
+  unavailableMessage: z.string().nullish(),
 });
 
 export const librarySeatStatusResponseSchema: z.ZodType<LibrarySeatStatusResponse> = z.looseObject({
-  floor: z.literal([2, 5, 6]),
+  floor: z.literal([-1, 2, 5, 6]),
   floorLabel: z.string(),
   totalSeats: z.number(),
   availableSeats: z.number(),

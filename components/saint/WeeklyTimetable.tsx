@@ -177,7 +177,7 @@ export function WeeklyTimetable() {
           />
         ) : null}
 
-        {term && !errorState && !isLoading && (
+        {data && !errorState && !isLoading && (
           byDay.size === 0 ? (
             <EmptyState
               icon={<CalendarRange className="h-6 w-6" aria-hidden="true" />}
@@ -200,7 +200,7 @@ export function WeeklyTimetable() {
                     </p>
                     <div className="space-y-1.5">
                       {(byDay.get(day) ?? []).map((entry) => (
-                        <CourseBlock key={`${entry.dayOfWeek}-${entry.period}`} entry={entry} />
+                        <CourseBlock key={`${entry.dayOfWeek}-${entry.period}-${entry.course}-${entry.timeRange}`} entry={entry} />
                       ))}
                     </div>
                   </div>
@@ -219,7 +219,7 @@ export function WeeklyTimetable() {
                       </div>
                       <div className="space-y-1.5">
                         {(byDay.get(day) ?? []).map((entry) => (
-                          <CourseBlock key={`${entry.dayOfWeek}-${entry.period}`} entry={entry} />
+                          <CourseBlock key={`${entry.dayOfWeek}-${entry.period}-${entry.course}-${entry.timeRange}`} entry={entry} />
                         ))}
                       </div>
                     </div>
