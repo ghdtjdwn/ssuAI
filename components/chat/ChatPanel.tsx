@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { followUpSuggestions } from "@/components/chat/followUps";
 import { HitlCard, HitlDoneCard, formatHitlSummary } from "@/components/chat/HitlCard";
 import { MessageBubble, type ChatMessageRole } from "@/components/chat/MessageBubble";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,13 @@ const SAMPLE_PROMPTS = [
   "이번 주 마감인 과제 있어?",
 ];
 
+// ssuAgent sub-agent node names, shown to people by what they handle.
+const AGENT_LABELS: Record<string, string> = {
+  library: "도서관",
+  academic: "학사",
+  lms: "LMS",
+};
+
 type MessageRole = ChatMessageRole;
 
 interface ChatMessage {
@@ -66,7 +74,12 @@ function isAbortError(err: unknown): boolean {
 
 const LOGIN_EXPIRED_MESSAGE = "로그인이 만료됐어요. u-SAINT에 다시 로그인한 뒤 이용해 주세요.";
 
-export function ChatPanel() {
+interface ChatPanelProps {
+  /** "page" fills the /chat route; "widget" sits in the floating window, which shows its own title. */
+  variant?: "page" | "widget";
+}
+
+export function ChatPanel({ variant = "page" }: ChatPanelProps = {}) {
   const { accessToken, isAuthenticated, user } = useSaintAuth();
   const owner = isAuthenticated ? (user?.studentId ?? null) : null;
   const {
@@ -206,7 +219,7 @@ export function ChatPanel() {
             streamingContentRef.current += event.content;
             setStreamingContent(streamingContentRef.current);
           } else if (event.type === "handoff") {
-            appendStatus(`[${event.agent}] ${event.message}`);
+            appendStatus(`${AGENT_LABELS[event.agent.replace(/_agent$/, "")] ?? "담당"} 에이전트가 확인하고 있어요`);
           } else if (event.type === "tool") {
             appendStatus(event.label ?? `도구 실행: ${event.name}`);
           } else if (event.type === "interrupt") {
@@ -416,6 +429,12 @@ export function ChatPanel() {
 
   const visibleMessages = hydrated && ownsHistory ? messages : [];
   const isIdle = isAuthenticated && !isStreaming && !pendingInterrupt;
+  const lastMessage = visibleMessages.at(-1);
+  const askedQuestions = visibleMessages.filter((m) => m.role === "user").map((m) => m.content);
+  const suggestions =
+    isIdle && !error && lastMessage?.role === "assistant" && !lastMessage.isStatus
+      ? followUpSuggestions(askedQuestions.at(-1) ?? "", lastMessage.content, askedQuestions)
+      : [];
   const providerStates = [connections.saint, connections.lms, connections.library];
   const hasDegradedProvider = providerStates.includes("degraded");
   const hasUnverifiedProvider = providerStates.includes("unverified");
@@ -450,9 +469,14 @@ export function ChatPanel() {
 
   return (
     <section aria-label="ssuAI 챗봇" className="mx-auto flex min-h-0 w-full max-w-[820px] flex-1 flex-col">
-      {/* Agent identity strip */}
+      {/* Agent identity strip. On phones the app bar above already names the screen. */}
       <header className="flex shrink-0 items-center justify-between gap-3 pb-1">
-        <div className="flex min-w-0 items-center gap-3">
+        <div
+          className={cn(
+            "min-w-0 items-center gap-3",
+            variant === "widget" ? "hidden" : "hidden lg:flex",
+          )}
+        >
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-primary shadow-e1">
             <Bot size={20} className="text-white" aria-hidden="true" />
           </span>
@@ -465,7 +489,12 @@ export function ChatPanel() {
             </p>
           </div>
         </div>
-        <div className="flex min-w-0 shrink items-center gap-1.5">
+        <div
+          className={cn(
+            "flex min-w-0 shrink items-center gap-1.5",
+            variant === "widget" ? "w-full justify-between" : "w-full justify-between lg:w-auto",
+          )}
+        >
           <span
             role="status"
             aria-live="polite"
@@ -618,6 +647,25 @@ export function ChatPanel() {
           </button>
         ) : null}
       </div>
+
+      {suggestions.length > 0 ? (
+        <div
+          role="group"
+          aria-label="추천 질문"
+          className="-mx-1 flex shrink-0 snap-x gap-2 overflow-x-auto px-1 pb-2 pt-1 [scrollbar-width:none]"
+        >
+          {suggestions.map((question) => (
+            <button
+              key={question}
+              type="button"
+              onClick={() => void sendMessage(question)}
+              className="press shrink-0 snap-start whitespace-nowrap rounded-pill border border-primary/25 bg-primary-soft px-3.5 py-1.5 text-[12.5px] font-semibold text-primary-soft-foreground hover:border-primary/50"
+            >
+              {question}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       {!isAuthenticated ? (
         <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-muted/60 px-3.5 py-2.5">

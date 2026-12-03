@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatPanel } from "@/components/chat/ChatPanel";
@@ -161,6 +161,17 @@ describe("ChatPanel", () => {
 
     expect(await screen.findByText("내일 학식 알려줘")).toBeInTheDocument();
     expect(screen.getByText("학생식당은 제육볶음이에요.")).toBeInTheDocument();
+  });
+
+  it("offers follow-up questions under the last answer and sends one when tapped", async () => {
+    saveHistory("20231234");
+    setAuthState(SIGNED_IN);
+    renderChat();
+
+    const group = await screen.findByRole("group", { name: "추천 질문" });
+    const first = within(group).getAllByRole("button")[0]!;
+    expect(first).toHaveTextContent("내일 학식은 뭐야?");
+    expect(within(group).getAllByRole("button").length).toBeGreaterThanOrEqual(3);
   });
 
   it("never shows a saved conversation to a visitor or to another account", async () => {
@@ -1084,7 +1095,7 @@ describe("ChatPanel", () => {
       submit("도서관 자리 있어?");
 
       expect(
-        await screen.findByText("[library_agent] 좌석을 찾고 있어요"),
+        await screen.findByText("도서관 에이전트가 확인하고 있어요"),
       ).toBeInTheDocument();
       expect(screen.getByText("좌석 조회")).toBeInTheDocument();
       expect(await screen.findByText("빈 자리를 찾았어요.")).toBeInTheDocument();

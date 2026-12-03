@@ -3,6 +3,15 @@ import { describe, expect, it } from "vitest";
 
 import { MessageBubble } from "@/components/chat/MessageBubble";
 
+describe("MessageBubble emphasis", () => {
+  it("shows **bold** answer text as emphasis without the asterisks", () => {
+    render(<MessageBubble role="assistant" content="지금 **스터디존(B1)**에 149석 남았어요." />);
+
+    expect(screen.getByText("스터디존(B1)").tagName).toBe("STRONG");
+    expect(screen.queryByText(/\*\*/)).not.toBeInTheDocument();
+  });
+});
+
 describe("MessageBubble links", () => {
   const downloadUrl =
     "https://ssumcp.duckdns.org/api/lms/exports/job-1/download?token=test-token";

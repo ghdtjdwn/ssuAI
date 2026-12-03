@@ -8,11 +8,13 @@ import {
   BookOpen,
   MessageCircle,
   Settings,
+  UserRound,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { ChatWidget } from "@/components/chat/ChatWidget";
 import { useSaintAuth } from "@/hooks/useSaintAuth";
 import {
   cn,
@@ -83,13 +85,14 @@ function Avatar() {
   const initial = isAuthenticated && user?.name ? user.name.charAt(0) : null;
   return (
     <span
+      role="img"
       aria-label={initial ? `${user?.name} 프로필` : "비로그인"}
       className={cn(
         "flex h-9 w-9 items-center justify-center rounded-control text-[13px] font-bold",
         initial ? "bg-primary text-white" : "border border-border bg-surface text-subtle",
       )}
     >
-      {initial ?? "?"}
+      {initial ?? <UserRound size={17} aria-hidden />}
     </span>
   );
 }
@@ -178,7 +181,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </span>
               <div className="min-w-0">
                 <h1 className="truncate text-[17px] font-extrabold leading-tight text-foreground">
-                  <span className="lg:hidden">ssuAI</span>
+                  {/* Phones: the brand on home, the screen name elsewhere (the tab bar shows which). */}
+                  <span className="lg:hidden">{pathname === "/" ? "ssuAI" : title}</span>
                   <span className="hidden lg:inline">{title}</span>
                 </h1>
                 <p className="truncate text-[11.5px] leading-tight text-subtle">
@@ -214,6 +218,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </footer>
           )}
         </main>
+
+        {/* /chat already is the conversation; the floating window would open a second copy. */}
+        {pathname === "/chat" ? null : <ChatWidget />}
 
         {/* Mobile bottom tab bar */}
         <nav
