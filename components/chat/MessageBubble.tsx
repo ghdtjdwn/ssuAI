@@ -109,6 +109,19 @@ function AssistantLink({ href, isLmsExport, label }: SafeLink & { label: string 
   );
 }
 
+// Model answers often bold key words with **…**; show the emphasis instead of the asterisks.
+function renderEmphasis(text: string, keyPrefix: string): ReactNode[] {
+  return text.split(/\*\*([^*\n]+?)\*\*/g).map((part, index) =>
+    index % 2 === 1 ? (
+      <strong key={`${keyPrefix}-${index}`} className="font-bold">
+        {part}
+      </strong>
+    ) : (
+      part
+    ),
+  );
+}
+
 function renderAssistantContent(content: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   const pattern = new RegExp(LINK_PATTERN.source, LINK_PATTERN.flags);
@@ -117,7 +130,7 @@ function renderAssistantContent(content: string): ReactNode[] {
 
   while ((match = pattern.exec(content)) !== null) {
     if (match.index > cursor) {
-      nodes.push(content.slice(cursor, match.index));
+      nodes.push(...renderEmphasis(content.slice(cursor, match.index), `t${cursor}`));
     }
 
     const markdownLabel = match[1];
@@ -155,7 +168,7 @@ function renderAssistantContent(content: string): ReactNode[] {
   }
 
   if (cursor < content.length) {
-    nodes.push(content.slice(cursor));
+    nodes.push(...renderEmphasis(content.slice(cursor), `t${cursor}`));
   }
   return nodes;
 }
