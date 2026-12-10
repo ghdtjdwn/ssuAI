@@ -13,6 +13,7 @@ import { useSaintAuth } from "@/hooks/useSaintAuth";
 import { useSaintChapel } from "@/hooks/useSaintChapel";
 import { useSaintSessionGuard } from "@/hooks/useSaintSessionGuard";
 import { getSsoInitUrl } from "@/lib/api/auth";
+import { hasChapelData } from "@/lib/api/saint";
 import type { ChapelInfo } from "@/lib/api/types";
 
 function ChapelSkeleton() {
@@ -68,6 +69,7 @@ export function ChapelCard() {
   useSaintSessionGuard(errorState?.code);
   // attendances is typed non-null, but guard anyway: a null from the wire would
   // otherwise throw on spread/filter and blank the whole academics page.
+  const noData = isAuthenticated && !isLoading && !errorState && !hasChapelData(data);
   const attendances = data?.attendances ?? [];
   const recentAttendances = [...attendances]
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -84,7 +86,7 @@ export function ChapelCard() {
           <Church size={19} className="text-primary" aria-hidden />
           <CardTitle>채플</CardTitle>
         </div>
-        {data && !errorState ? (
+        {data && !errorState && !noData ? (
           <Badge variant={resultVariant(data.result)}>{data.result}</Badge>
         ) : null}
       </CardHeader>
@@ -120,7 +122,15 @@ export function ChapelCard() {
           />
         ) : null}
 
-        {data && !errorState && (
+        {noData && (
+          <EmptyState
+            icon={<Church className="h-6 w-6" aria-hidden="true" />}
+            title="이번 학기 채플 정보가 없습니다"
+            description="채플 수강 내역이 없거나 아직 등록되지 않았어요."
+          />
+        )}
+
+        {data && !errorState && !noData && (
           <div className="space-y-4">
             <div className="flex items-start gap-4">
               {totalSessions > 0 ? (

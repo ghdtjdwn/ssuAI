@@ -14,6 +14,9 @@ interface ErrorStateProps {
 }
 
 function userMessage(code: string, message: string) {
+  if (code.startsWith("HTTP_5")) {
+    return "서버가 일시적으로 응답하지 않습니다. 잠시 후 다시 시도해주세요.";
+  }
   switch (code) {
     case "CONNECTOR_TIMEOUT":
       return "응답이 너무 오래 걸렸습니다. 잠시 후 다시 시도해주세요.";

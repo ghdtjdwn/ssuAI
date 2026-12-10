@@ -26,7 +26,7 @@ describe("DormWeeklyCard", () => {
 
     render(<DormWeeklyCard />);
 
-    expect(screen.getByText("기숙사 식단을 제공하지 못하고 있습니다")).toBeInTheDocument();
+    expect(screen.getByText("기숙사 식단은 현재 기숙사 홈페이지에서 직접 확인해 주세요")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "기숙사 홈페이지에서 식단 보기" })).toHaveAttribute(
       "href",
       DORM_MEAL_SOURCE_URL,
@@ -34,8 +34,16 @@ describe("DormWeeklyCard", () => {
     expect(screen.queryByRole("button", { name: /다시 시도/ })).not.toBeInTheDocument();
   });
 
+  it("also shows the notice when the connector is unavailable", () => {
+    mockError(new ApiError("CONNECTOR_UNAVAILABLE", "down", "trace-3", 503));
+
+    render(<DormWeeklyCard />);
+
+    expect(screen.getByRole("link", { name: "기숙사 홈페이지에서 식단 보기" })).toBeInTheDocument();
+  });
+
   it("keeps the retryable error state for other failures", () => {
-    mockError(new ApiError("CONNECTOR_UNAVAILABLE", "down", "trace-2", 503));
+    mockError(new ApiError("CONNECTOR_TIMEOUT", "slow", "trace-2", 504));
 
     render(<DormWeeklyCard />);
 
