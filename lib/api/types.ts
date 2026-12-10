@@ -243,14 +243,17 @@ export interface ChapelAbsenceApplication {
 export interface ChapelInfo {
   year: number;
   semester: string;
-  chapelTime: string;
-  chapelRoom: string;
+  // false when the student has no chapel record for the semester; the other
+  // fields are then null/empty.
+  available?: boolean;
+  chapelTime: string | null;
+  chapelRoom: string | null;
   seatNumber: string | null;
   // The values are absence COUNTS (confirmed against live u-SAINT) — the wire
   // fields were renamed from absence*Minutes accordingly.
   absenceAllowedCount: number | null;
-  absenceUsedCount: number;
-  result: string;
+  absenceUsedCount: number | null;
+  result: string | null;
   attendances: ChapelAttendanceEntry[];
   absenceApplications: ChapelAbsenceApplication[];
 }
