@@ -66,6 +66,18 @@ export function getSaintGrades(accessToken: string) {
   });
 }
 
+/** True when the payload carries any chapel info; false for null or an empty "no data this semester" payload. */
+export function hasChapelData(chapel: ChapelInfo | null | undefined): chapel is ChapelInfo {
+  return (
+    !!chapel &&
+    ((chapel.attendances?.length ?? 0) > 0 ||
+      !!chapel.chapelTime ||
+      !!chapel.chapelRoom ||
+      !!chapel.seatNumber ||
+      (chapel.absenceApplications?.length ?? 0) > 0)
+  );
+}
+
 export function getSaintChapel(accessToken: string, year?: number, semester?: string) {
   const params = new URLSearchParams();
   if (year) params.set("year", String(year));

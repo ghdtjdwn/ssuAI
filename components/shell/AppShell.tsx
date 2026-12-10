@@ -7,7 +7,6 @@ import {
   Home,
   BookOpen,
   MessageCircle,
-  Settings,
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
@@ -193,14 +192,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="flex shrink-0 items-center gap-2">
               <ConnectionBadge />
               <ThemeToggle />
-              <Link
-                href="/admin"
-                title="운영 대시보드"
-                aria-label="운영 대시보드"
-                className="press hidden h-9 w-9 items-center justify-center rounded-control border border-border bg-surface text-muted-foreground hover:text-foreground lg:flex"
-              >
-                <Settings size={18} aria-hidden />
-              </Link>
               <Avatar />
             </div>
           </div>

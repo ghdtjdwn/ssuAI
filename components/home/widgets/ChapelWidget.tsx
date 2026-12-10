@@ -9,6 +9,7 @@ import { useSaintAuth } from "@/hooks/useSaintAuth";
 import { useSaintChapel } from "@/hooks/useSaintChapel";
 import { useSaintGraduation } from "@/hooks/useSaintGraduation";
 import { useSaintSessionGuard } from "@/hooks/useSaintSessionGuard";
+import { hasChapelData } from "@/lib/api/saint";
 
 import { findRequirement } from "../home-utils";
 import { WidgetConnect, WidgetEmpty, WidgetError, WidgetFrame, WidgetSkeleton } from "./WidgetFrame";
@@ -21,7 +22,7 @@ export function ChapelWidget() {
   useSaintSessionGuard(chapelError?.code);
 
   const chapelReq = findRequirement(gradQ.data, "채플");
-  const chapel = chapelQ.data;
+  const chapel = hasChapelData(chapelQ.data) ? chapelQ.data : undefined;
 
   let body: React.ReactNode;
   if (authLoading || (isAuthenticated && (chapelQ.isLoading || gradQ.isLoading))) {
@@ -31,7 +32,7 @@ export function ChapelWidget() {
   } else if (chapelError && !chapelReq) {
     body = <WidgetError onRetry={() => void chapelQ.refetch()} />;
   } else if (!chapelReq && !chapel) {
-    body = <WidgetEmpty title="채플 정보가 없어요" />;
+    body = <WidgetEmpty title="이번 학기 채플 정보가 없습니다" />;
   } else {
     const seatLine =
       chapel?.seatNumber && chapel.chapelRoom

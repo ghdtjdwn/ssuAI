@@ -8,13 +8,13 @@ import { WeeklyMealSkeleton } from "@/components/meal/WeeklyMealSkeleton";
 import { WeeklyMealStrip } from "@/components/meal/WeeklyMealStrip";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useDormWeeklyMeal } from "@/hooks/useDormWeeklyMeal";
-import { DORM_MEAL_BLOCKED_CODE, DORM_MEAL_SOURCE_URL } from "@/lib/api/dorm";
+import { DORM_MEAL_SOURCE_URL, isDormMealUnavailable } from "@/lib/api/dorm";
 import { formatShortKoreanDate } from "@/lib/utils";
 
 export function DormWeeklyCard() {
   const { data, error, isLoading, refetch } = useDormWeeklyMeal();
   const errorState = getErrorStateDetails(error);
-  const blocked = errorState?.code === DORM_MEAL_BLOCKED_CODE;
+  const blocked = isDormMealUnavailable(errorState?.code);
   const range = data ? `${formatShortKoreanDate(data.startDate)} - ${formatShortKoreanDate(data.endDate)}` : "이번 주";
 
   return (
@@ -32,8 +32,8 @@ export function DormWeeklyCard() {
           <div className="space-y-3">
             <EmptyState
               icon={<Building2 className="h-6 w-6" aria-hidden="true" />}
-              title="기숙사 식단을 제공하지 못하고 있습니다"
-              description="기숙사 홈페이지가 외부 서버의 접속을 차단하고 있습니다. 기숙사 홈페이지에서 직접 확인해 주세요."
+              title="기숙사 식단은 현재 기숙사 홈페이지에서 직접 확인해 주세요"
+              description="기숙사 홈페이지가 외부 서버의 접속을 제한하고 있어 식단을 불러오지 못하고 있습니다."
             />
             <a
               href={DORM_MEAL_SOURCE_URL}
