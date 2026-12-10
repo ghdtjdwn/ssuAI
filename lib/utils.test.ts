@@ -1,6 +1,34 @@
 import { describe, expect, it } from "vitest";
 
-import { formatCount, formatFixed, formatKoreanDate, formatSeoulAcademicTermLabel } from "@/lib/utils";
+import {
+  formatCount,
+  formatFixed,
+  formatKoreanDate,
+  formatSaintTermCode,
+  formatSeoulAcademicTermLabel,
+  formatTermName,
+} from "@/lib/utils";
+
+describe("formatSaintTermCode", () => {
+  it("maps the u-SAINT term code to the term name", () => {
+    expect([1, 2, 3, 4].map(formatSaintTermCode)).toEqual([
+      "1학기",
+      "여름학기",
+      "2학기",
+      "겨울학기",
+    ]);
+    expect(formatSaintTermCode(9)).toBe("9학기");
+  });
+});
+
+describe("formatTermName", () => {
+  it("never repeats 학기 whatever shape the term has", () => {
+    expect(formatTermName("1학기")).toBe("1학기");
+    expect(formatTermName("여름학기")).toBe("여름학기");
+    expect(formatTermName("1")).toBe("1학기");
+    expect(formatTermName(" 2학기 ")).toBe("2학기");
+  });
+});
 
 describe("formatSeoulAcademicTermLabel", () => {
   it("uses Seoul time for the date and academic term", () => {
