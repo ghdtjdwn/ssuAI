@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { MessageBubble } from "@/components/chat/MessageBubble";
@@ -80,5 +80,58 @@ describe("MessageBubble links", () => {
       name: "다운로드 (ssumcp.duckdns.org) (새 탭에서 열림)",
     });
     expect(insecureLink).not.toHaveAttribute("data-download-action");
+  });
+});
+
+describe("MessageBubble tables", () => {
+  const table = [
+    "남은 요건이에요.",
+    "",
+    "| 항목 | 현재 / 기준 | 남은 것 |",
+    "|---|---|---|",
+    "| 졸업학점 | 123 / 133 | **10학점** |",
+    "| 안내 | [학사 공지](https://ssu.ac.kr/notice) | - |",
+    "",
+    "더 궁금한 점이 있나요?",
+  ].join("\n");
+
+  it("renders a Markdown table as a real table with inline formatting in its cells", () => {
+    render(<MessageBubble role="assistant" content={table} />);
+
+    expect(
+      screen.getAllByRole("columnheader").map((header) => header.textContent),
+    ).toEqual(["항목", "현재 / 기준", "남은 것"]);
+    const rows = screen.getAllByRole("row");
+    expect(rows).toHaveLength(3);
+    expect(within(rows[1]).getByText("10학점").tagName).toBe("STRONG");
+    expect(within(rows[2]).getByRole("link")).toHaveAttribute("href", "https://ssu.ac.kr/notice");
+    expect(screen.getByRole("region", { name: "표" })).toHaveAttribute("tabindex", "0");
+    expect(screen.getByText("남은 요건이에요.").tagName).toBe("P");
+    expect(screen.getByText("더 궁금한 점이 있나요?").tagName).toBe("P");
+    expect(screen.queryByText(/\|/)).not.toBeInTheDocument();
+  });
+
+  it("keeps a streaming header as text until its separator line arrives", () => {
+    const { rerender } = render(<MessageBubble role="assistant" content="| 항목 | 현재" />);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByText("| 항목 | 현재")).toBeInTheDocument();
+
+    rerender(
+      <MessageBubble role="assistant" content={"| 항목 | 현재 |\n|---|---|\n| 졸업학점 | 12"} />,
+    );
+    expect(screen.getAllByRole("columnheader")).toHaveLength(2);
+    // The half-received row fills only the cells it has; the missing one stays empty.
+    expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["졸업학점", "12"]);
+
+    rerender(
+      <MessageBubble role="assistant" content={"| 항목 | 현재 |\n|---|---|\n| 졸업학점 |"} />,
+    );
+    expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["졸업학점", ""]);
+  });
+
+  it("leaves a user message with pipes as plain text", () => {
+    render(<MessageBubble role="user" content={"| a |\n|---|\n| b |"} />);
+
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 });

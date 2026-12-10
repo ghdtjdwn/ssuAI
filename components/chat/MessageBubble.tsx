@@ -173,6 +173,95 @@ function renderAssistantContent(content: string): ReactNode[] {
   return nodes;
 }
 
+type AssistantBlock = { text: string } | { head: string[]; rows: string[][] };
+
+const TABLE_SEPARATOR = /^\s*\|[\s|:-]*-[\s|:-]*$/;
+
+function isTableRow(line: string | undefined): line is string {
+  return line !== undefined && line.trimStart().startsWith("|");
+}
+
+// shortcut: an escaped "\|" inside a cell still splits it, upgrade if answers start using one.
+function tableCells(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split("|")
+    .map((cell) => cell.trim());
+}
+
+// Splits an answer into prose and GFM tables. A table starts only once its |---| line has
+// arrived, so a header that is still streaming stays prose and later rows just append.
+function splitAssistantBlocks(content: string): AssistantBlock[] {
+  const lines = content.split("\n");
+  const blocks: AssistantBlock[] = [];
+  let textStart = 0;
+
+  // Text is pushed only right before a table or at the very end, so a non-empty `blocks`
+  // means a table precedes it. Blank lines touching a table are dropped: the table has margins.
+  function pushText(end: number) {
+    let from = textStart;
+    let to = end;
+    if (blocks.length > 0) while (from < to && !lines[from].trim()) from++;
+    if (end < lines.length) while (to > from && !lines[to - 1].trim()) to--;
+    if (from < to || (blocks.length === 0 && end === lines.length)) {
+      blocks.push({ text: lines.slice(from, to).join("\n") });
+    }
+  }
+
+  let i = 0;
+  while (i < lines.length) {
+    if (isTableRow(lines[i]) && TABLE_SEPARATOR.test(lines[i + 1] ?? "")) {
+      pushText(i);
+      const head = tableCells(lines[i]);
+      const rows: string[][] = [];
+      i += 2;
+      while (isTableRow(lines[i])) rows.push(tableCells(lines[i++]));
+      blocks.push({ head, rows });
+      textStart = i;
+    } else {
+      i++;
+    }
+  }
+  pushText(lines.length);
+  return blocks;
+}
+
+function AssistantTable({ head, rows }: { head: string[]; rows: string[][] }) {
+  return (
+    // Focusable so a keyboard user can scroll a table wider than the bubble.
+    <div
+      role="region"
+      aria-label="표"
+      tabIndex={0}
+      className="my-2 overflow-x-auto rounded-control border border-hairline first:mt-0 last:mb-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <table className="w-full border-collapse text-left text-[13.5px]">
+        <thead className="bg-muted/60">
+          <tr>
+            {head.map((cell, column) => (
+              <th key={column} scope="col" className="whitespace-nowrap px-3 py-2 font-semibold">
+                {renderAssistantContent(cell)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={index} className="border-t border-hairline align-top">
+              {head.map((_, column) => (
+                <td key={column} className="px-3 py-2">
+                  {renderAssistantContent(row[column] ?? "")}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 // Memoized: during streaming the whole thread re-renders on every token, but
 // the already-settled bubbles have unchanged (primitive) props, so memo keeps
 // them from re-rendering — only the streaming bubble updates.
@@ -207,9 +296,19 @@ export const MessageBubble = memo(function MessageBubble({
           </span>
         ) : (
           <>
-            <p className="whitespace-pre-wrap">
-              {isUser ? content : renderAssistantContent(content)}
-            </p>
+            {isUser ? (
+              <p className="whitespace-pre-wrap">{content}</p>
+            ) : (
+              splitAssistantBlocks(content).map((block, index) =>
+                "head" in block ? (
+                  <AssistantTable key={index} {...block} />
+                ) : (
+                  <p key={index} className="whitespace-pre-wrap">
+                    {renderAssistantContent(block.text)}
+                  </p>
+                ),
+              )
+            )}
             {!isUser && model ? (
               <p className="mt-2 text-right font-mono text-[10px] text-subtle">{model}</p>
             ) : null}
