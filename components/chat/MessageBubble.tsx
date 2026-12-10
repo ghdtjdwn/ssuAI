@@ -173,6 +173,14 @@ function renderAssistantContent(content: string): ReactNode[] {
   return nodes;
 }
 
+// Models head sections with "## 제목"; show it as a bold line instead of the hash marks.
+function boldHeadings(text: string): string {
+  return text.replace(
+    /^#{1,6}[ \t]+(.+)$/gm,
+    (_, title: string) => `**${title.replace(/\*\*/g, "")}**`,
+  );
+}
+
 type AssistantBlock = { text: string } | { head: string[]; rows: string[][] };
 
 const TABLE_SEPARATOR = /^\s*\|[\s|:-]*-[\s|:-]*$/;
@@ -304,7 +312,7 @@ export const MessageBubble = memo(function MessageBubble({
                   <AssistantTable key={index} {...block} />
                 ) : (
                   <p key={index} className="whitespace-pre-wrap">
-                    {renderAssistantContent(block.text)}
+                    {renderAssistantContent(boldHeadings(block.text))}
                   </p>
                 ),
               )

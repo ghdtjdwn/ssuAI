@@ -20,7 +20,7 @@ const MEAL_VIEW_OPTIONS: { value: MealView; label: string }[] = [
   { value: "weekly", label: "주간" },
 ];
 
-const EXAMPLE_QUESTIONS = ["휴학 최대 몇 년까지 돼?", "조기졸업 요건이 뭐야?"];
+const EXAMPLE_QUESTIONS = ["성적 장학금 받으려면 조건이 뭐야?", "조기졸업 요건이 뭐야?"];
 
 /** Navigation-only promo panel: rules/graduation/scholarship Q&A lives in /chat. */
 function EvidenceSearchPromo() {
