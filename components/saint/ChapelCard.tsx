@@ -46,7 +46,7 @@ function AbsenceStatus({ chapel }: { chapel: ChapelInfo }) {
     return null;
   }
 
-  const remaining = chapel.absenceAllowedCount - chapel.absenceUsedCount;
+  const remaining = chapel.absenceAllowedCount - (chapel.absenceUsedCount ?? 0);
   if (remaining <= 0) {
     return (
       <div className="rounded-control bg-danger-bg px-3 py-2 text-sm font-semibold text-danger">
@@ -87,7 +87,7 @@ export function ChapelCard() {
           <CardTitle>채플</CardTitle>
         </div>
         {data && !errorState && !noData ? (
-          <Badge variant={resultVariant(data.result)}>{data.result}</Badge>
+          <Badge variant={resultVariant(data.result ?? "")}>{data.result}</Badge>
         ) : null}
       </CardHeader>
       <CardContent>

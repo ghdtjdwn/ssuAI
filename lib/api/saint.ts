@@ -70,6 +70,7 @@ export function getSaintGrades(accessToken: string) {
 export function hasChapelData(chapel: ChapelInfo | null | undefined): chapel is ChapelInfo {
   return (
     !!chapel &&
+    chapel.available !== false &&
     ((chapel.attendances?.length ?? 0) > 0 ||
       !!chapel.chapelTime ||
       !!chapel.chapelRoom ||
