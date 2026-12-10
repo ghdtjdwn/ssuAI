@@ -20,6 +20,7 @@ import {
   type McpWebSessionResponse,
 } from "@/lib/api/agent";
 import { ApiError } from "@/lib/api/types";
+import { isProviderUsable } from "@/lib/mcpConnections";
 
 const REFRESH_SKEW_MS = 30_000;
 const STATUS_REFRESH_MS = 60_000;
@@ -100,6 +101,7 @@ export function McpSessionProvider({ children }: { children: React.ReactNode }) 
   const {
     isConnected: libraryConnected,
     credentialRevision: libraryCredentialRevision,
+    setConnected: setLibraryConnected,
   } = useLibraryAuth();
   const jwtToken = isAuthenticated && accessToken ? accessToken : null;
   const saintSubject = jwtToken ? (user?.studentId ?? "authenticated") : null;
@@ -311,6 +313,19 @@ export function McpSessionProvider({ children }: { children: React.ReactNode }) 
       window.clearInterval(statusTimer);
     };
   }, [session, ensureSession, refreshSession]);
+
+  const libraryConnectedRef = useRef(libraryConnected);
+  useEffect(() => {
+    libraryConnectedRef.current = libraryConnected;
+  }, [libraryConnected]);
+  // The library flag is per tab but the library cookie is not: without this a new tab shows
+  // "도서관 계정 연결" for a grant the server still holds. Runs only when a session arrives, so
+  // a logout (flag off, session dropped) is not undone by the session it just invalidated.
+  useEffect(() => {
+    if (session && !libraryConnectedRef.current && isProviderUsable(session, "LIBRARY")) {
+      setLibraryConnected(true);
+    }
+  }, [session, setLibraryConnected]);
 
   const value = useMemo(
     () => ({ session, status, error, ensureSession, refreshSession }),
