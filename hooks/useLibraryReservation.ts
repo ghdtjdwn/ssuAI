@@ -48,7 +48,9 @@ export function useCurrentWait() {
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       if (status && TERMINAL_WAIT_STATUSES.has(status)) return false;
-      return 5_000;
+      // No wait yet: registering one invalidates this query, so only a slow poll is needed
+      // to notice a wait created elsewhere (the chatbot).
+      return status ? 5_000 : 30_000;
     },
     refetchIntervalInBackground: false,
     retry: (failureCount, error) => {
