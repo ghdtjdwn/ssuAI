@@ -11,6 +11,10 @@ vi.mock("@/hooks/useSaintAuth", () => ({
   useSaintAuth: vi.fn(),
 }));
 
+vi.mock("@/components/ui/toast", () => ({
+  useToast: () => ({ toast: vi.fn() }),
+}));
+
 vi.mock("@/hooks/useSaintChapel", () => ({
   useSaintChapel: vi.fn(),
 }));
