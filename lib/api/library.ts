@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { fetchJson, fetchPublicJson } from "./client";
 import { fetchJsonParsed, fetchPublicJsonParsed } from "./schema";
+import { ApiError } from "./types";
 import type {
   LibraryBookSearchResponse,
   LibraryFloorCode,
@@ -255,10 +256,19 @@ export function registerWait(req: LibraryWaitRequest) {
   });
 }
 
-export function getCurrentWait() {
-  return fetchJson<LibraryReservationIntentView>("/api/library/reservations/wait/current", {
-    credentials: "include",
-  });
+/** The caller's latest seat wait, or null when there is none. */
+export async function getCurrentWait(): Promise<LibraryReservationIntentView | null> {
+  try {
+    return await fetchJson<LibraryReservationIntentView | null>(
+      "/api/library/reservations/wait/current",
+      { credentials: "include" },
+    );
+  } catch (error) {
+    // Older backends answer "no wait" with 404; treating it as an error retried it 3 times
+    // and re-polled every 5s for as long as the library page stayed open.
+    if (error instanceof ApiError && error.httpStatus === 404) return null;
+    throw error;
+  }
 }
 
 export function cancelWait() {
