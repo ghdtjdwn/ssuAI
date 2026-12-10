@@ -129,6 +129,13 @@ describe("MessageBubble tables", () => {
     expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["졸업학점", ""]);
   });
 
+  it("shows a Markdown heading as a bold line without the hash marks", () => {
+    render(<MessageBubble role="assistant" content={"## 성적 **장학금** 조건\n본문 #1 그대로"} />);
+
+    expect(screen.getByText("성적 장학금 조건").tagName).toBe("STRONG");
+    expect(screen.getByText(/본문 #1 그대로/)).toBeInTheDocument();
+  });
+
   it("leaves a user message with pipes as plain text", () => {
     render(<MessageBubble role="user" content={"| a |\n|---|\n| b |"} />);
 
