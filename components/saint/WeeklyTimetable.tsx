@@ -11,7 +11,7 @@ import { useSaintAuth } from "@/hooks/useSaintAuth";
 import { useSaintSchedule } from "@/hooks/useSaintSchedule";
 import { useSaintSessionGuard } from "@/hooks/useSaintSessionGuard";
 import type { ScheduleEntry, TermSchedule } from "@/lib/api/types";
-import { cn } from "@/lib/utils";
+import { cn, formatSaintTermCode } from "@/lib/utils";
 
 const WEEKDAYS = [1, 2, 3, 4, 5] as const;
 const DAY_LABELS = ["", "월", "화", "수", "목", "금", "토", "일"];
@@ -149,7 +149,7 @@ export function WeeklyTimetable() {
         </div>
         {term ? (
           <span className="rounded-[7px] bg-muted px-2 py-1 font-mono text-[11px] font-medium text-subtle">
-            {term.year}-{term.term}학기
+            {term.year}-{formatSaintTermCode(term.term)}
           </span>
         ) : null}
       </CardHeader>

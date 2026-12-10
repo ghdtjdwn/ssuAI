@@ -11,7 +11,7 @@ import { useSaintAuth } from "@/hooks/useSaintAuth";
 import { useSaintGrades } from "@/hooks/useSaintGrades";
 import { useSaintSessionGuard } from "@/hooks/useSaintSessionGuard";
 import { getSsoInitUrl } from "@/lib/api/auth";
-import { formatFixed } from "@/lib/utils";
+import { formatFixed, formatTermName } from "@/lib/utils";
 
 function GradesSkeleton() {
   return (
@@ -97,7 +97,7 @@ export function GradesCard() {
                     className="flex items-center justify-between gap-3 py-2 text-sm"
                   >
                     <span className="text-[12.5px] text-muted-foreground">
-                      {row.year}년 {row.term}학기
+                      {row.year}년 {formatTermName(row.term)}
                     </span>
                     <div className="flex items-center gap-3">
                       <span className="font-mono text-xs text-subtle">

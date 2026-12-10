@@ -84,6 +84,19 @@ export function formatSeoulAcademicTermLabel(now = new Date()) {
   return `${koreanHeaderDateFormatter.format(now)} · ${year} ${term}`;
 }
 
+const SAINT_TERM_NAMES = ["1학기", "여름학기", "2학기", "겨울학기"];
+
+/** u-SAINT schedule term code (1 봄, 2 여름, 3 가을, 4 겨울) → the term's Korean name. */
+export function formatSaintTermCode(term: number) {
+  return SAINT_TERM_NAMES[term - 1] ?? `${term}학기`;
+}
+
+/** Grade-history terms already arrive named ("1학기", "여름학기"); add 학기 only when it is missing. */
+export function formatTermName(term: string) {
+  const name = term.trim();
+  return name.endsWith("학기") ? name : `${name}학기`;
+}
+
 export function normalizeSearchQuery(query: string) {
   return query.trim().toLowerCase();
 }
