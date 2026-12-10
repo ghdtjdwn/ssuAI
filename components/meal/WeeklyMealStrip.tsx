@@ -121,8 +121,8 @@ export function WeeklyMealStrip({ days, emptyTitle, emptyDescription }: WeeklyMe
             ))}
           </div>
           <div className="space-y-3.5">
-            {selectedMeals.map((meal) => (
-              <section key={`${meal.restaurant}-${meal.type}-${meal.corner}`} className="space-y-1.5">
+            {selectedMeals.map((meal, index) => (
+              <section key={`${meal.restaurant}-${meal.type}-${meal.corner}-${index}`} className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge>{mealTypeLabel(meal.type)}</Badge>
                   <span className="text-[13px] font-bold text-foreground">{meal.restaurant}</span>

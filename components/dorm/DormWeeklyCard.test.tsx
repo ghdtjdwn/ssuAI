@@ -20,13 +20,28 @@ function mockError(error: Error) {
   } as unknown as ReturnType<typeof useDormWeeklyMeal>);
 }
 
+// jsdom has no ResizeObserver; report a width once so the embed lays out.
+class ResizeObserverStub {
+  constructor(private readonly callback: ResizeObserverCallback) {}
+  observe() {
+    this.callback(
+      [{ contentRect: { width: 739 } } as ResizeObserverEntry],
+      this as unknown as ResizeObserver,
+    );
+  }
+  disconnect() {}
+  unobserve() {}
+}
+vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+
 describe("DormWeeklyCard", () => {
   it("points to the dormitory site instead of offering a retry when the source blocks the server", () => {
     mockError(new ApiError("SOURCE_ACCESS_BLOCKED", "blocked", "trace-1", 503));
 
     render(<DormWeeklyCard />);
 
-    expect(screen.getByText("기숙사 식단은 현재 기숙사 홈페이지에서 직접 확인해 주세요")).toBeInTheDocument();
+    // The visitor's browser is not blocked, so the card shows the source page itself.
+    expect(screen.getByTitle("기숙사 홈페이지 주간 식단표")).toHaveAttribute("src", DORM_MEAL_SOURCE_URL);
     expect(screen.getByRole("link", { name: "기숙사 홈페이지에서 식단 보기" })).toHaveAttribute(
       "href",
       DORM_MEAL_SOURCE_URL,
