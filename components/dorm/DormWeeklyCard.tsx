@@ -2,6 +2,7 @@
 
 import { Building2 } from "lucide-react";
 
+import { DormMealEmbed } from "@/components/dorm/DormMealEmbed";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState, getErrorStateDetails } from "@/components/shared/ErrorState";
 import { WeeklyMealSkeleton } from "@/components/meal/WeeklyMealSkeleton";
@@ -30,11 +31,10 @@ export function DormWeeklyCard() {
         {isLoading ? <WeeklyMealSkeleton /> : null}
         {blocked ? (
           <div className="space-y-3">
-            <EmptyState
-              icon={<Building2 className="h-6 w-6" aria-hidden="true" />}
-              title="기숙사 식단은 현재 기숙사 홈페이지에서 직접 확인해 주세요"
-              description="기숙사 홈페이지가 외부 서버의 접속을 제한하고 있어 식단을 불러오지 못하고 있습니다."
-            />
+            <p className="text-sm text-muted-foreground">
+              기숙사 홈페이지의 식단표를 그대로 보여드려요.
+            </p>
+            <DormMealEmbed />
             <a
               href={DORM_MEAL_SOURCE_URL}
               target="_blank"

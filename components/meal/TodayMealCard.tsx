@@ -88,8 +88,9 @@ export function TodayMealCard() {
                 >
                   <h4 className="text-[13.5px] font-bold text-foreground">{restaurant}</h4>
                   <div className="mt-2.5 space-y-3">
-                    {meals.map((meal) => (
-                      <div key={`${meal.restaurant}-${meal.type}-${meal.corner}`}>
+                    {meals.map((meal, index) => (
+                      // The source can list the same corner twice (e.g. two "메뉴" rows).
+                      <div key={`${meal.restaurant}-${meal.type}-${meal.corner}-${index}`}>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge>{mealTypeLabel(meal.type)}</Badge>
                           {meal.corner ? <Badge variant="mint">{meal.corner}</Badge> : null}
