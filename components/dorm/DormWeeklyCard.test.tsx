@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { DormMealWidget } from "@/components/home/widgets/DormMealWidget";
 import { useDormWeeklyMeal } from "@/hooks/useDormWeeklyMeal";
 import { DORM_MEAL_SOURCE_URL } from "@/lib/api/dorm";
 import { ApiError } from "@/lib/api/types";
@@ -12,12 +13,14 @@ vi.mock("@/hooks/useDormWeeklyMeal", () => ({
 }));
 
 function mockError(error: Error) {
+  const refetch = vi.fn();
   vi.mocked(useDormWeeklyMeal).mockReturnValue({
     data: undefined,
     error,
     isLoading: false,
-    refetch: vi.fn(),
+    refetch,
   } as unknown as ReturnType<typeof useDormWeeklyMeal>);
+  return refetch;
 }
 
 // jsdom has no ResizeObserver; report a width once so the embed lays out.
@@ -57,12 +60,22 @@ describe("DormWeeklyCard", () => {
     expect(screen.getByRole("link", { name: "기숙사 홈페이지에서 식단 보기" })).toBeInTheDocument();
   });
 
-  it("keeps the retryable error state for other failures", () => {
+  it("offers both retry and a direct link when fetching the menu times out", () => {
     mockError(new ApiError("CONNECTOR_TIMEOUT", "slow", "trace-2", 504));
 
     render(<DormWeeklyCard />);
 
     expect(screen.getByRole("button", { name: /다시 시도/ })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "기숙사 홈페이지에서 식단 보기" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "기숙사 홈페이지에서 식단 보기" })).toHaveAttribute("href", DORM_MEAL_SOURCE_URL);
   });
+});
+
+it("keeps a direct menu link and retry available on the home widget after a timeout", () => {
+  const refetch = mockError(new ApiError("CONNECTOR_TIMEOUT", "slow", "trace", 504));
+  render(<DormMealWidget />);
+  expect(screen.getByRole("link", { name: "기숙사 홈페이지에서 식단 보기" })).toHaveAttribute(
+    "href", DORM_MEAL_SOURCE_URL,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /다시 시도/ }));
+  expect(refetch).toHaveBeenCalledOnce();
 });

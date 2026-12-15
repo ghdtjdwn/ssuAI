@@ -332,7 +332,10 @@ export function McpSessionProvider({ children }: { children: React.ReactNode }) 
   // "도서관 계정 연결" for a grant the server still holds. Runs only when a session arrives, so
   // a logout (flag off, session dropped) is not undone by the session it just invalidated.
   useEffect(() => {
-    if (session && !libraryConnectedRef.current && isProviderUsable(session, "LIBRARY")) {
+    if (!session) return;
+    if (libraryConnectedRef.current && session.providerHealth?.LIBRARY === "EXPIRED") {
+      setLibraryConnected(false);
+    } else if (!libraryConnectedRef.current && isProviderUsable(session, "LIBRARY")) {
       setLibraryConnected(true);
     }
   }, [session, setLibraryConnected]);

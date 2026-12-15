@@ -1,5 +1,7 @@
 "use client";
 
+import { useIsFetching } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { GraduationCap } from "lucide-react";
 
 import { SaintLoginButton } from "@/components/auth/SaintLoginButton";
@@ -11,6 +13,30 @@ import { ScholarshipsCard } from "@/components/saint/ScholarshipsCard";
 import { WeeklyTimetable } from "@/components/saint/WeeklyTimetable";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSaintAuth } from "@/hooks/useSaintAuth";
+
+function AcademicProgress() {
+  const pending = useIsFetching({
+    predicate: ({ queryKey, state }) =>
+      state.data === undefined &&
+      (queryKey[0] === "saint" || (queryKey[0] === "lms" && queryKey[1] === "assignments")),
+  }) > 0;
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    if (!pending) return;
+    const timer = window.setTimeout(() => setSlow(true), 4000);
+    return () => {
+      window.clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [pending]);
+
+  return pending && slow ? (
+    <p role="status" className="rounded-control bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
+      학교에서 학사 정보를 불러오고 있어요. 먼저 표시된 항목부터 확인하실 수 있어요.
+    </p>
+  ) : null;
+}
 
 function AcademicsSkeleton() {
   return (
@@ -60,6 +86,7 @@ export default function AcademicsPage() {
 
   return (
     <div className="animate-fadeUp space-y-4">
+      <AcademicProgress />
       {/* 주간 시간표 — full width */}
       <WeeklyTimetable />
 

@@ -16,13 +16,14 @@ export function DormMealWidget() {
   let body: React.ReactNode;
   if (isLoading) {
     body = <WidgetSkeleton lines={2} />;
-  } else if (isDormMealUnavailable(errorState?.code)) {
+  } else if (isDormMealUnavailable(errorState?.code) || errorState?.code === "CONNECTOR_TIMEOUT") {
     body = (
       <div className="space-y-1.5">
-        <WidgetEmpty
-          title="기숙사 식단은 기숙사 홈페이지에서 직접 확인해 주세요"
-          sub="지금은 식단을 불러오지 못하고 있어요"
-        />
+        {errorState?.code === "CONNECTOR_TIMEOUT" ? (
+          <WidgetError onRetry={() => void refetch()} />
+        ) : (
+          <WidgetEmpty title="기숙사 식단을 불러오지 못했어요" />
+        )}
         <a
           href={DORM_MEAL_SOURCE_URL}
           target="_blank"

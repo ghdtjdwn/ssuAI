@@ -26,7 +26,7 @@ function GradesSkeleton() {
 
 export function GradesCard() {
   const { accessToken, isAuthenticated, isLoading: authLoading } = useSaintAuth();
-  const { data, error, isLoading } = useSaintGrades(accessToken);
+  const { data, error, isLoading, refetch } = useSaintGrades(accessToken);
   const errorState = getErrorStateDetails(error);
   useSaintSessionGuard(errorState?.code);
 
@@ -60,7 +60,7 @@ export function GradesCard() {
             </p>
           </div>
         ) : errorState ? (
-          <ErrorState code={errorState.code} message={errorState.message} traceId={errorState.traceId} />
+          <ErrorState {...errorState} onRetry={() => void refetch()} />
         ) : null}
 
         {data && !errorState && (

@@ -348,6 +348,7 @@ describe("ChatPanel", () => {
     function mockDoneStream() {
       vi.mocked(startAgentStream).mockResolvedValue({} as Response);
       vi.mocked(readAgentStream).mockImplementation(async function* () {
+        yield { type: "text", content: "조회가 완료됐어요." } as never;
         yield { type: "done" } as never;
       });
     }
@@ -1083,6 +1084,43 @@ describe("ChatPanel", () => {
       fireEvent.click(await screen.findByRole("button", { name: "승인" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent(message);
+      expect(screen.queryByRole("button", { name: "다시 시도" })).not.toBeInTheDocument();
+    });
+
+    it.each(["early close", "network failure", "empty completion"])(
+      "never replays the original request after an uncertain approval: %s",
+      async (failure) => {
+        setAuthedUser();
+        vi.mocked(resumeAgentStream).mockResolvedValue({} as Response);
+        if (failure === "network failure") {
+          vi.mocked(resumeAgentStream).mockRejectedValue(new TypeError("network"));
+        }
+        vi.mocked(readAgentStream)
+          .mockImplementationOnce(async function* () {
+            yield { type: "interrupt", data: { type: "approval", action_id: 7 } };
+          })
+          .mockImplementationOnce(async function* () {
+            if (failure === "empty completion") yield { type: "done" };
+          });
+        renderChat();
+        await screen.findByText("개인 서비스 3/3 연결 · 상태 미확인");
+        submit("자리 예약해줘");
+        fireEvent.click(await screen.findByRole("button", { name: "승인" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("처리 여부");
+        expect(screen.queryByRole("button", { name: "다시 시도" })).not.toBeInTheDocument();
+        expect(resumeAgentStream).toHaveBeenCalledTimes(1);
+        expect(startAgentStream).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("allows retry when a completed stream had no visible answer", async () => {
+      setAuthedUser();
+      await mockStream([{ type: "text", content: "  " }, { type: "done" }]);
+      renderChat();
+      await screen.findByText("개인 서비스 3/3 연결 · 상태 미확인");
+      submit("오늘 학식은?");
+      expect(await screen.findByRole("alert")).toHaveTextContent("답변을 받지 못했어요");
+      expect(screen.getByRole("button", { name: "다시 시도" })).toBeEnabled();
     });
 
     it("streams assistant text and settles the bubble when the stream is done", async () => {

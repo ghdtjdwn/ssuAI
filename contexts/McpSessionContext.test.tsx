@@ -78,6 +78,30 @@ describe("McpSessionProvider status refresh", () => {
     vi.restoreAllMocks();
   });
 
+  it("clears the library hint only for confirmed expiry, not temporary errors", async () => {
+    sessionStorage.setItem("library_connected", "true");
+    const expired = {
+      mcpSessionId: "session-1",
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      linkedProviders: ["SAINT", "LIBRARY"] as McpProvider[],
+      availableProviders: ["SAINT"] as McpProvider[],
+      providerHealth: { SAINT: "VALID", LIBRARY: "EXPIRED" } as const,
+    };
+    renderWithSession(["SAINT", "LIBRARY"]);
+    await waitFor(() => expect(screen.getByTestId("connected")).toHaveTextContent("true"));
+    vi.mocked(getMcpWebSessionStatus)
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValueOnce(expired);
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(getMcpWebSessionStatus).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("connected")).toHaveTextContent("true");
+    vi.mocked(createMcpWebSession).mockResolvedValue(expired);
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(screen.getByTestId("connected")).toHaveTextContent("false"));
+    expect(sessionStorage.getItem("library_connected")).toBeNull();
+    expect(getMcpWebSessionStatus).toHaveBeenCalledTimes(2);
+  });
+
   it("skips a focus refresh within 60 seconds of the last successful check", async () => {
     const start = Date.now();
     const now = vi.spyOn(Date, "now").mockReturnValue(start);

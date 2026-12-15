@@ -29,12 +29,11 @@ export function DormWeeklyCard() {
       </CardHeader>
       <CardContent>
         {isLoading ? <WeeklyMealSkeleton /> : null}
-        {blocked ? (
+        {blocked || errorState?.code === "CONNECTOR_TIMEOUT" ? (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              기숙사 홈페이지의 식단표를 그대로 보여드려요.
+              식단을 불러오지 못했어요. 기숙사 홈페이지에서 확인해 주세요.
             </p>
-            <DormMealEmbed />
             <a
               href={DORM_MEAL_SOURCE_URL}
               target="_blank"
@@ -43,6 +42,7 @@ export function DormWeeklyCard() {
             >
               기숙사 홈페이지에서 식단 보기
             </a>
+            {blocked ? <DormMealEmbed /> : null}
           </div>
         ) : null}
         {errorState && !blocked ? (
