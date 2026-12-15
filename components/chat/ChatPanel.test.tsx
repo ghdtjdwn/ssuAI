@@ -57,6 +57,7 @@ function setAuthState(overrides: Partial<SaintAuthState>) {
     isLoading: false,
     logout: vi.fn(),
     refresh: vi.fn(),
+    getAccessToken: vi.fn(() => null),
     user: null,
     ...overrides,
   };
@@ -295,6 +296,38 @@ describe("ChatPanel", () => {
     fireEvent.submit(input.closest("form")!);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("로그인이 만료됐어요");
+  });
+
+  it("renews the access token once and retries when the chat request is rejected with 401", async () => {
+    setAuthState({
+      accessToken: "expired-token",
+      isAuthenticated: true,
+      user: { enrollmentStatus: "재학", major: "컴퓨터학부", name: "홍길동", studentId: "20231234" },
+      refresh: vi.fn().mockResolvedValue(true),
+      getAccessToken: vi.fn(() => "renewed-token"),
+    });
+    vi.mocked(createMcpWebSession).mockResolvedValue({
+      expiresAt: "2099-06-30T01:00:00Z",
+      linkedProviders: ["SAINT"],
+      mcpSessionId: "saint-session",
+    });
+    vi.mocked(startAgentStream)
+      .mockRejectedValueOnce(new AgentStreamError("/agent/stream", 401))
+      .mockResolvedValueOnce({} as Response);
+    vi.mocked(readAgentStream).mockImplementation(async function* () {
+      yield { type: "text", content: "안녕하세요" } as never;
+      yield { type: "done" } as never;
+    });
+
+    renderChat();
+    const input = await screen.findByPlaceholderText("메시지를 입력하세요");
+    fireEvent.change(input, { target: { value: "안녕" } });
+    fireEvent.submit(input.closest("form")!);
+
+    expect(await screen.findByText("안녕하세요")).toBeInTheDocument();
+    expect(authState.refresh).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(startAgentStream).mock.calls[1][4]).toBe("renewed-token");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("keeps an existing anonymous thread on first mount", () => {
@@ -862,6 +895,20 @@ describe("ChatPanel", () => {
       expect(vi.mocked(startAgentStream).mock.calls[0][2]).toBe("retry-session");
     });
 
+    it("answers in public mode when the MCP session cannot be created", async () => {
+      setAuthState({ accessToken: "access-token", isAuthenticated: true });
+      vi.mocked(createMcpWebSession).mockRejectedValue(new Error("backend 503"));
+      mockDoneStream();
+
+      renderChat();
+      expect(await screen.findByText("연결 세션 오류")).toBeInTheDocument();
+      submit("오늘 학식 뭐야?");
+
+      await waitFor(() => expect(startAgentStream).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(startAgentStream).mock.calls[0][2]).toBeNull();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
     it("treats an older backend response without grants as disconnected", async () => {
       setAuthState({ accessToken: "access-token", isAuthenticated: true });
       vi.mocked(createMcpWebSession).mockResolvedValue({
@@ -1141,6 +1188,19 @@ describe("ChatPanel", () => {
       expect(alert).toHaveTextContent("에이전트 내부 오류가 발생했어요.");
       // Text streamed before the error is preserved as a settled bubble.
       expect(screen.getByText("부분 응답")).toBeInTheDocument();
+    });
+
+    it("treats a stream that ends without done as cut off and offers a retry", async () => {
+      setAuthedUser();
+      await mockStream([{ type: "text", content: "부분 응답" }]);
+
+      renderChat();
+      await screen.findByText("개인 서비스 3/3 연결 · 상태 미확인");
+      submit("뭔가 물어봄");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("답변이 중간에 끊겼어요. 다시 시도해 주세요.");
+      expect(screen.getByText("부분 응답")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "다시 시도" })).toBeInTheDocument();
     });
   });
 });

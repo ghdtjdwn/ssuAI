@@ -22,6 +22,8 @@ export interface SaintAuthState {
   isAuthenticated: boolean;
   /** Force a refresh-cookie → access-JWT → /me cycle. Returns true on success. */
   refresh: () => Promise<boolean>;
+  /** The latest access token, readable right after `refresh()` resolves (before a re-render). */
+  getAccessToken: () => string | null;
   /**
    * Best-effort logout: POST /api/auth/logout to clear the refresh cookie,
    * then wipe in-memory state. Cookie-clear errors are swallowed because
@@ -37,6 +39,9 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthMe | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Consecutive non-401 refresh failures; drives the backoff retry below.
+  const [refreshFailures, setRefreshFailures] = useState(0);
+  const accessTokenRef = useRef<string | null>(null);
   const hasHydrated = useRef(false);
   // Stores the access token TTL returned by the backend so the auto-refresh
   // timer can fire ~2 min before actual expiry instead of using a hardcoded value.
@@ -83,21 +88,28 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
         }
         cacheOwner.current = me.studentId;
         accessTtlRef.current = accessTtlSeconds;
+        accessTokenRef.current = newAccess;
         setAccessToken(newAccess);
         setUser(me);
+        setRefreshFailures(0);
         return true;
       } catch (error) {
         if (generation.current !== current) return false;
         // 401 = anonymous visitor with no refresh cookie. Silent.
         if (!(error instanceof ApiError && error.httpStatus === 401)) {
           console.warn("ssuAI auth refresh failed", error);
-        } else {
-          // The session is gone (expired, or another person on this browser): its saved chat
-          // must not outlive it. Transient failures keep the history.
-          clearPrivateState();
+          // A network error, 429 or 5xx says nothing about the session: keep the current
+          // state (signed in or not) and try again with backoff.
+          setRefreshFailures((count) => count + 1);
+          return false;
         }
+        // The session is gone (expired, or another person on this browser): its saved chat
+        // must not outlive it. Transient failures keep the history.
+        clearPrivateState();
+        accessTokenRef.current = null;
         setAccessToken(null);
         setUser(null);
+        setRefreshFailures(0);
         return false;
       } finally {
         if (generation.current === current) setIsLoading(false);
@@ -109,6 +121,8 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
     });
     return run;
   }, [clearPrivateState]);
+
+  const getAccessToken = useCallback(() => accessTokenRef.current, []);
 
   const logout = useCallback(async (): Promise<void> => {
     // If a logout is already running, join it instead of firing another.
@@ -125,8 +139,10 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
       } catch (error) {
         console.warn("ssuAI logout cookie clear failed", error);
       }
+      accessTokenRef.current = null;
       setAccessToken(null);
       setUser(null);
+      setRefreshFailures(0);
       clearPrivateState();
     })();
     logoutInFlight.current = run;
@@ -158,25 +174,30 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
   // time a new access token is issued (accessToken state change).
   useEffect(() => {
     if (!accessToken) return;
+    const issuedAt = Date.now();
     const ttl = accessTtlRef.current;
     const delay = Math.max(1, ttl - Math.min(120, ttl / 2)) * 1000;
-    const refreshWhenVisible = () => {
-      if (document.hidden) return;
-      document.removeEventListener("visibilitychange", refreshWhenVisible);
-      void refresh();
+    // Phones suspend timers while locked, so also check the token's age when the tab is shown.
+    const refreshIfDue = () => {
+      if (!document.hidden && Date.now() - issuedAt >= delay) void refresh();
     };
-    const timer = setTimeout(() => {
-      if (document.hidden) {
-        document.addEventListener("visibilitychange", refreshWhenVisible);
-      } else {
-        refreshWhenVisible();
-      }
-    }, delay);
+    const timer = setTimeout(refreshIfDue, delay);
+    document.addEventListener("visibilitychange", refreshIfDue);
     return () => {
       clearTimeout(timer);
-      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshIfDue);
     };
   }, [accessToken, refresh]);
+
+  // Retry a refresh that failed for a transient reason: 30 s, 60 s, then every 120 s.
+  useEffect(() => {
+    if (refreshFailures === 0) return;
+    const timer = setTimeout(
+      () => void refresh(),
+      Math.min(30_000 * 2 ** (refreshFailures - 1), 120_000),
+    );
+    return () => clearTimeout(timer);
+  }, [refreshFailures, refresh]);
 
   const value: SaintAuthState = {
     user,
@@ -184,6 +205,7 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
     isLoading,
     isAuthenticated: !!accessToken && !!user,
     refresh,
+    getAccessToken,
     logout,
   };
 

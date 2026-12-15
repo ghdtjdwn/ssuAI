@@ -34,6 +34,7 @@ const SSUMCP_BASE = (
 ).replace(/\/$/, "");
 
 const PRINCIPAL_VERIFICATION_TIMEOUT_MS = 3_000;
+const UPSTREAM_HEADERS_TIMEOUT_MS = 15_000;
 export const AGENT_MAX_REQUEST_BYTES = 32_768;
 const AGENT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
@@ -273,6 +274,9 @@ export async function proxyToAgent(path: string, request: Request): Promise<Resp
     if (geo.city) headers["X-Agent-Geo-City"] = encodeURIComponent(geo.city);
   }
 
+  // Bounds only the wait for response headers; the timer is cleared before the body streams.
+  const headersTimeout = new AbortController();
+  const headersTimer = setTimeout(() => headersTimeout.abort(), UPSTREAM_HEADERS_TIMEOUT_MS);
   let upstream: Response;
   try {
     upstream = await fetch(`${SSUAGENT_BASE}${path}`, {
@@ -282,13 +286,18 @@ export async function proxyToAgent(path: string, request: Request): Promise<Resp
       // When the browser leaves mid-answer, stop the upstream turn too: ssuAgent runs one turn per
       // user, so an orphaned turn would block the user's next message until it times out. Only the
       // chat stream is cancellable — an approval in flight (/agent/resume) must run to completion.
-      signal: path === "/agent/stream" ? request.signal : undefined,
+      signal:
+        path === "/agent/stream"
+          ? AbortSignal.any([request.signal, headersTimeout.signal])
+          : headersTimeout.signal,
     });
   } catch {
     return new Response(`data: ${JSON.stringify({ type: "error", message: "ssuAgent unreachable" })}\n\n`, {
       status: 502,
       headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform" },
     });
+  } finally {
+    clearTimeout(headersTimer);
   }
 
   const responseHeaders: Record<string, string> = {

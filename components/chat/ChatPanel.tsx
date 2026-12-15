@@ -73,6 +73,7 @@ function isAbortError(err: unknown): boolean {
 }
 
 const LOGIN_EXPIRED_MESSAGE = "로그인이 만료됐어요. u-SAINT에 다시 로그인한 뒤 이용해 주세요.";
+const STREAM_CUT_MESSAGE = "답변이 중간에 끊겼어요. 다시 시도해 주세요.";
 
 interface ChatPanelProps {
   /** "page" fills the /chat route; "widget" sits in the floating window, which shows its own title. */
@@ -95,7 +96,7 @@ export function ChatPanel(props: ChatPanelProps = {}) {
 }
 
 function ChatSession({ variant = "page" }: ChatPanelProps) {
-  const { accessToken, isAuthenticated, user } = useSaintAuth();
+  const { accessToken, isAuthenticated, user, refresh, getAccessToken } = useSaintAuth();
   const owner = isAuthenticated ? (user?.studentId ?? null) : null;
   const {
     session: mcpSession,
@@ -233,9 +234,10 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
             return;
           }
         }
-        // Stream ended without explicit done (e.g. network drop)
+        // Stream ended without explicit done (e.g. network drop or the proxy's time limit)
         finalizeAssistantMessage();
         setIsStreaming(false);
+        setError(STREAM_CUT_MESSAGE);
       } finally {
         if (!interrupted) {
           pendingMcpSessionRef.current = null;
@@ -280,7 +282,8 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
     abortRef.current = controller;
 
     try {
-      const activeSession = await ensureSession();
+      // Without a personal-service session the agent still answers in public mode.
+      const activeSession = await ensureSession().catch(() => null);
       const activeMcpSessionId = activeSession?.mcpSessionId ?? null;
       const activeLibraryConnected = isProviderUsable(activeSession, "LIBRARY");
       let response: Response;
@@ -308,6 +311,21 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
             activeMcpSessionId,
             activeLibraryConnected,
             accessToken,
+            controller.signal,
+          );
+        } else if (
+          !controller.signal.aborted &&
+          err instanceof AgentStreamError &&
+          err.status === 401 &&
+          (await refresh())
+        ) {
+          // The access token expired mid-session; one renewed retry before asking to sign in.
+          response = await startAgentStream(
+            trimmed,
+            activeThread,
+            activeMcpSessionId,
+            activeLibraryConnected,
+            getAccessToken(),
             controller.signal,
           );
         } else {

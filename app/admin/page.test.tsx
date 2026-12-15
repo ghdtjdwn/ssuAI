@@ -23,6 +23,7 @@ function authState(overrides: Partial<SaintAuthState> = {}): SaintAuthState {
     isLoading: false,
     logout: vi.fn(),
     refresh: vi.fn(),
+    getAccessToken: vi.fn(() => null),
     user: {
       enrollmentStatus: "재학",
       major: "컴퓨터학부",

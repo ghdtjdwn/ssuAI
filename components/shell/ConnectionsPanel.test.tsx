@@ -27,6 +27,7 @@ beforeEach(() => {
     isLoading: false,
     logout: vi.fn(),
     refresh: vi.fn(),
+    getAccessToken: vi.fn(() => null),
     user: null,
   });
   vi.mocked(useLibraryAuth).mockReturnValue({

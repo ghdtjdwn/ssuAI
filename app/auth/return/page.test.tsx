@@ -46,6 +46,7 @@ describe("AuthReturnPage", () => {
       isLoading: false,
       isAuthenticated: false,
       refresh,
+      getAccessToken: vi.fn(() => null),
       logout: vi.fn(),
     });
   });

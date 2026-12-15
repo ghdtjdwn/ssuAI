@@ -338,3 +338,86 @@ it("lets the SSO return page exchange its code before starting a refresh", async
     history.replaceState(null, "", "/");
   }
 });
+
+describe("transient refresh failures", () => {
+  const profile = { studentId: "A", name: "A", major: null, enrollmentStatus: null };
+  const busy = () => new ApiError("HTTP_503", "busy", "trace-1", 503);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("keeps the signed-in student through a 5xx and retries with backoff", async () => {
+    vi.mocked(refreshAccessToken).mockResolvedValueOnce({ accessToken: "token-1", accessTtlSeconds: 900 });
+    vi.mocked(fetchMe).mockResolvedValue(profile);
+    await act(async () => {
+      renderWithClient(<SaintAuthProvider><AuthHarness /></SaintAuthProvider>);
+    });
+    expect(screen.getByTestId("auth").textContent).toBe("true");
+
+    vi.mocked(refreshAccessToken).mockRejectedValueOnce(busy());
+    await act(async () => screen.getByRole("button", { name: "refresh" }).click());
+    expect(screen.getByTestId("auth").textContent).toBe("true");
+    expect(screen.getByTestId("name").textContent).toBe("A");
+
+    vi.mocked(refreshAccessToken).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await act(async () => vi.advanceTimersByTimeAsync(30_000).then(() => undefined));
+    expect(refreshAccessToken).toHaveBeenCalledTimes(3);
+    expect(screen.getByTestId("auth").textContent).toBe("true");
+
+    vi.mocked(refreshAccessToken).mockResolvedValueOnce({ accessToken: "token-2", accessTtlSeconds: 900 });
+    await act(async () => vi.advanceTimersByTimeAsync(59_000).then(() => undefined));
+    expect(refreshAccessToken).toHaveBeenCalledTimes(3);
+    await act(async () => vi.advanceTimersByTimeAsync(1_000).then(() => undefined));
+    expect(refreshAccessToken).toHaveBeenCalledTimes(4);
+    expect(screen.getByTestId("auth").textContent).toBe("true");
+  });
+
+  it("still signs out on a 401 and stops retrying", async () => {
+    vi.mocked(refreshAccessToken).mockResolvedValueOnce({ accessToken: "token-1", accessTtlSeconds: 900 });
+    vi.mocked(fetchMe).mockResolvedValue(profile);
+    await act(async () => {
+      renderWithClient(<SaintAuthProvider><AuthHarness /></SaintAuthProvider>);
+    });
+    vi.mocked(refreshAccessToken).mockRejectedValueOnce(busy());
+    await act(async () => screen.getByRole("button", { name: "refresh" }).click());
+    vi.mocked(refreshAccessToken).mockRejectedValue(new ApiError("UNAUTHORIZED", "", "", 401));
+    await act(async () => vi.advanceTimersByTimeAsync(30_000).then(() => undefined));
+    expect(screen.getByTestId("auth").textContent).toBe("false");
+    await act(async () => vi.advanceTimersByTimeAsync(600_000).then(() => undefined));
+    expect(refreshAccessToken).toHaveBeenCalledTimes(3);
+  });
+
+  it("retries a first-load failure instead of settling on signed out", async () => {
+    vi.mocked(refreshAccessToken).mockRejectedValueOnce(busy());
+    vi.mocked(fetchMe).mockResolvedValue(profile);
+    await act(async () => {
+      renderWithClient(<SaintAuthProvider><AuthHarness /></SaintAuthProvider>);
+    });
+    expect(screen.getByTestId("auth").textContent).toBe("false");
+    expect(screen.getByTestId("loading").textContent).toBe("false");
+
+    vi.mocked(refreshAccessToken).mockResolvedValueOnce({ accessToken: "token-1", accessTtlSeconds: 900 });
+    await act(async () => vi.advanceTimersByTimeAsync(30_000).then(() => undefined));
+    expect(screen.getByTestId("auth").textContent).toBe("true");
+  });
+
+  it("refreshes at once when a tab is shown with a token near expiry", async () => {
+    vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: "token-1", accessTtlSeconds: 900 });
+    vi.mocked(fetchMe).mockResolvedValue(profile);
+    await act(async () => {
+      renderWithClient(<SaintAuthProvider><AuthHarness /></SaintAuthProvider>);
+    });
+    // A locked phone suspends timers but the wall clock moves on.
+    vi.setSystemTime(Date.now() + 100_000);
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+    expect(refreshAccessToken).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.now() + 700_000);
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+    expect(refreshAccessToken).toHaveBeenCalledTimes(2);
+  });
+});

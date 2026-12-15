@@ -262,7 +262,47 @@ describe("proxyToAgent", () => {
     expect(streamSignal.aborted).toBe(false);
     controller.abort();
     expect(streamSignal.aborted).toBe(true);
-    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).signal).toBeUndefined();
+    expect(((fetchMock.mock.calls[1]?.[1] as RequestInit).signal as AbortSignal).aborted).toBe(false);
+  });
+
+  it.each([
+    ["/agent/stream", "POST"],
+    ["/agent/resume", "POST"],
+    ["/agent/threads/t1", "DELETE"],
+  ])("answers 502 when %s sends no response headers within 15 s", async (path, method) => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+          }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      const request = new Request(`https://ssuai.example/api${path}`, { method, body: "{}" });
+
+      const pending = proxyToAgent(path, request);
+      await vi.advanceTimersByTimeAsync(15_000);
+
+      expect((await pending).status).toBe(502);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not limit the stream body once response headers have arrived", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = stubFetchOnce();
+      const request = new Request("https://ssuai.example/api/agent/stream", { method: "POST", body: "{}" });
+
+      await proxyToAgent("/agent/stream", request);
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(((fetchMock.mock.calls[0]?.[1] as RequestInit).signal as AbortSignal).aborted).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("forwards only the platform's coarse geo headers, and only with the agent key", async () => {
