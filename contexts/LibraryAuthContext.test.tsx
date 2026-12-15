@@ -146,6 +146,21 @@ describe("LibraryAuthProvider", () => {
     });
   });
 
+  it("does not restore a disconnected tab when old loan data is removed", async () => {
+    const queryClient = setup();
+    await act(async () => {
+      await fetchLoans(queryClient, async () => ({ total: 0, loans: [] }));
+    });
+    expect(screen.getByTestId("connected")).toHaveTextContent("true");
+    act(() => {
+      sessionStorage.removeItem(STORAGE_KEY);
+      window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY }));
+    });
+    expect(screen.getByTestId("connected")).toHaveTextContent("false");
+    act(() => queryClient.removeQueries({ queryKey: ["library", "loans"] }));
+    expect(screen.getByTestId("connected")).toHaveTextContent("false");
+  });
+
   it("keeps the connected state on transient loans failures (e.g. 500)", async () => {
     sessionStorage.setItem(STORAGE_KEY, "true");
     const queryClient = setup();

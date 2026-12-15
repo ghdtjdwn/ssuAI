@@ -241,9 +241,7 @@ test("일회용 코드 교환 후 한 번만 로그인하고 연결 해제 시 �
   ]);
 });
 
-test("혼잡 응답(429)을 받은 채플 카드는 오류를 띄우지 않고 기다렸다가 내용을 보여 준다", async ({ page }) => {
-  // The page asks again after about 5 and 10 seconds.
-  test.setTimeout(90_000);
+async function mockAcademicLogin(page: Page) {
   await isolateFromLiveServices(page);
   await page.route("**/api/auth/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -252,6 +250,32 @@ test("혼잡 응답(429)을 받은 채플 카드는 오류를 띄우지 않고 �
       : { accessToken: "fixture", accessTtlSeconds: 900 };
     await route.fulfill({ json: { data, error: null, traceId: "fixture" } });
   });
+}
+
+test("성적 조회 실패 후 성적만 다시 요청해 복구한다", async ({ page }) => {
+  await mockAcademicLogin(page);
+  let requests = 0;
+  await page.route("**/api/saint/grades**", async (route) => {
+    if (++requests === 1) {
+      return route.fulfill({
+        status: 503,
+        json: { data: null, error: { code: "CONNECTOR_UNAVAILABLE", message: "offline" }, traceId: "fixture" },
+      });
+    }
+    const data = { academicRecord: { gpa: 3.75, earnedCredits: 20, requestedCredits: 20 }, history: [] };
+    return route.fulfill({ json: { data, error: null, traceId: "fixture" } });
+  });
+  await page.goto("/academics");
+  const grades = page.getByText("누적 성적", { exact: true }).locator("xpath=ancestor::*[contains(@class,'h-full')][1]");
+  await grades.getByRole("button", { name: "다시 시도" }).click();
+  await expect(grades.getByText("3.75", { exact: false })).toBeVisible();
+  expect(requests).toBe(2);
+});
+
+test("혼잡 응답(429)을 받은 채플 카드는 오류를 띄우지 않고 기다렸다가 내용을 보여 준다", async ({ page }) => {
+  // The page asks again after about 5 and 10 seconds.
+  test.setTimeout(90_000);
+  await mockAcademicLogin(page);
   let chapelCalls = 0;
   await page.route("**/api/saint/chapel**", async (route) => {
     chapelCalls += 1;
@@ -278,7 +302,10 @@ test("혼잡 응답(429)을 받은 채플 카드는 오류를 띄우지 않고 �
   await expect(card.getByRole("button", { name: /다시 시도/ })).toHaveCount(0);
   await expect(card.getByText("채플 시간")).toHaveCount(0);
 
+  const progress = page.getByText("학교에서 학사 정보를 불러오고 있어요.", { exact: false });
+  await expect(progress).toBeVisible({ timeout: 8_000 });
   await expect(card.getByText("수 10:30")).toBeVisible({ timeout: 40_000 });
   await expect(card.getByRole("button", { name: /다시 시도/ })).toHaveCount(0);
   expect(chapelCalls).toBe(3);
+  await expect(progress).toHaveCount(0);
 });

@@ -73,6 +73,7 @@ function isAbortError(err: unknown): boolean {
 }
 
 const LOGIN_EXPIRED_MESSAGE = "로그인이 만료됐어요. u-SAINT에 다시 로그인한 뒤 이용해 주세요.";
+const UNKNOWN_ACTION_RESULT = "처리 여부를 확인하지 못했어요. 다시 요청하기 전에 해당 서비스에서 결과를 확인해 주세요.";
 const STREAM_CUT_MESSAGE = "답변이 중간에 끊겼어요. 다시 시도해 주세요.";
 
 interface ChatPanelProps {
@@ -122,7 +123,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [pendingInterrupt, setPendingInterrupt] = useState<InterruptData | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
   const [isResumingHitl, setIsResumingHitl] = useState(false);
 
   const streamingContentRef = useRef<string>("");
@@ -205,7 +206,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
   }
 
   const consumeStream = useCallback(
-    async (response: Response, streamSession: McpSession | null) => {
+    async (response: Response, streamSession: McpSession | null, resuming = false) => {
       let interrupted = false;
       try {
         for await (const event of readAgentStream(response)) {
@@ -226,9 +227,15 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
           } else if (event.type === "error") {
             finalizeAssistantMessage();
             setIsStreaming(false);
-            setError(event.message);
+            setError({ message: event.message, retryable: !resuming });
             return;
           } else if (event.type === "done") {
+            if (!streamingContentRef.current.trim()) {
+              setError({
+                message: resuming ? UNKNOWN_ACTION_RESULT : "답변을 받지 못했어요. 다시 시도해 주세요.",
+                retryable: !resuming,
+              });
+            }
             finalizeAssistantMessage();
             setIsStreaming(false);
             return;
@@ -237,7 +244,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
         // Stream ended without explicit done (e.g. network drop or the proxy's time limit)
         finalizeAssistantMessage();
         setIsStreaming(false);
-        setError(STREAM_CUT_MESSAGE);
+        setError({ message: resuming ? UNKNOWN_ACTION_RESULT : STREAM_CUT_MESSAGE, retryable: !resuming });
       } finally {
         if (!interrupted) {
           pendingMcpSessionRef.current = null;
@@ -339,9 +346,9 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
       if (isAbortError(err)) {
         appendStatus("답변 생성을 멈췄어요");
       } else if (err instanceof AgentStreamError && err.status === 401) {
-        setError(LOGIN_EXPIRED_MESSAGE);
+        setError({ message: LOGIN_EXPIRED_MESSAGE, retryable: false });
       } else {
-        setError(err instanceof Error ? err.message : "에이전트 연결에 실패했습니다.");
+        setError({ message: err instanceof Error ? err.message : "에이전트 연결에 실패했습니다.", retryable: true });
       }
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
@@ -400,17 +407,17 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
         accessToken,
       );
       responseStarted = true;
-      await consumeStream(response, actionSession);
+      await consumeStream(response, actionSession, true);
     } catch (err) {
       finalizeAssistantMessage();
       setIsStreaming(false);
       if (err instanceof AgentStreamError && err.status === 401) {
-        setError(LOGIN_EXPIRED_MESSAGE);
+        setError({ message: LOGIN_EXPIRED_MESSAGE, retryable: false });
       } else if (err instanceof AgentStreamError && err.status === 409) {
         // The action was already handled or its turn ended; nothing is waiting for an answer.
-        setError("이미 처리됐거나 만료된 요청이에요. 필요하면 다시 요청해 주세요.");
+        setError({ message: "이미 처리됐거나 만료된 요청이에요. 결과를 먼저 확인해 주세요.", retryable: false });
       } else {
-        setError(err instanceof Error ? err.message : "에이전트 재개에 실패했습니다.");
+        setError({ message: UNKNOWN_ACTION_RESULT, retryable: false });
       }
       if (!responseStarted) {
         pendingMcpSessionRef.current = null;
@@ -629,9 +636,9 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
                 role="alert"
                 className="max-w-full break-words rounded-control border border-danger/30 bg-danger-bg px-3.5 py-2.5 text-[13px] font-medium text-danger"
               >
-                {error}
+                {error.message}
               </p>
-              {isIdle && error !== LOGIN_EXPIRED_MESSAGE ? (
+              {isIdle && error.retryable ? (
                 <button
                   type="button"
                   onClick={retryLastMessage}

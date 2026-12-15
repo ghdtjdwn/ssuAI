@@ -99,6 +99,8 @@ export function LibraryAuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     return queryClient.getQueryCache().subscribe((event) => {
+      // Removing or observing old cached data must not undo a logout or expiry.
+      if (event.type !== "updated" || !["success", "error"].includes(event.action.type)) return;
       const queryKey = event.query.queryKey as unknown[];
       // Only the loans endpoint requires a library session, so it is the sole
       // signal for connected state. Seat availability is public: its success
