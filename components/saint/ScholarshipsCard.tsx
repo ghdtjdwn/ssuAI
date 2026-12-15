@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useSaintAuth } from "@/hooks/useSaintAuth";
 import { useSaintScholarships } from "@/hooks/useSaintScholarships";
 import { useSaintSessionGuard } from "@/hooks/useSaintSessionGuard";
-import { getSsoInitUrl } from "@/lib/api/auth";
+import { SAINT_LOGIN_URL } from "@/lib/api/auth";
 import { formatCount } from "@/lib/utils";
 
 function ScholarshipsSkeleton() {
@@ -47,7 +47,7 @@ export function ScholarshipsCard() {
             <p className="text-sm text-muted-foreground">
               장학금 수혜 이력은 u-SAINT 로그인이 필요합니다.
             </p>
-            <Button size="sm" onClick={() => (window.location.href = getSsoInitUrl())}>
+            <Button size="sm" onClick={() => (window.location.href = SAINT_LOGIN_URL)}>
               <LogIn className="h-4 w-4" aria-hidden="true" />
               SmartID 로그인
             </Button>

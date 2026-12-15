@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { LibraryLoginModal } from "@/components/library/LibraryLoginModal";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getLmsSsoInitUrl, getSsoInitUrl } from "@/lib/api/auth";
+import { LMS_LOGIN_URL, SAINT_LOGIN_URL } from "@/lib/api/auth";
 import { cn } from "@/lib/utils";
 
 interface WidgetFrameProps {
@@ -93,7 +93,7 @@ export function WidgetConnect({ provider }: { provider: ConnectProvider }) {
       setShowLibraryLogin(true);
       return;
     }
-    window.location.href = provider === "lms" ? getLmsSsoInitUrl() : getSsoInitUrl();
+    window.location.href = provider === "lms" ? LMS_LOGIN_URL : SAINT_LOGIN_URL;
   };
 
   return (

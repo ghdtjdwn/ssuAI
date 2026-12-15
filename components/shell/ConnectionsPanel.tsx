@@ -17,7 +17,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { useLibraryAuth } from "@/contexts/LibraryAuthContext";
 import { useSaintAuth } from "@/hooks/useSaintAuth";
-import { getLmsSsoInitUrl, getSsoInitUrl } from "@/lib/api/auth";
+import { LMS_LOGIN_URL, SAINT_LOGIN_URL } from "@/lib/api/auth";
 import type { ProviderConnectionState } from "@/lib/mcpConnections";
 
 import { useConnections } from "./useConnections";
@@ -250,7 +250,7 @@ export function ConnectionsPanel({ open, onClose }: { open: boolean; onClose: ()
             desc="시간표 · 성적 · 채플 · 졸업요건 · 장학금"
             state={conns.saint}
             onConnect={() => {
-              window.location.href = getSsoInitUrl();
+              window.location.href = SAINT_LOGIN_URL;
             }}
             onDisconnect={() => {
               void saintLogout().then(() => toast("info", "u-SAINT 연결이 해제되었습니다"));
@@ -262,7 +262,7 @@ export function ConnectionsPanel({ open, onClose }: { open: boolean; onClose: ()
             desc="과제 · 강의 자료 · 대시보드"
             state={conns.lms}
             onConnect={() => {
-              window.location.href = getLmsSsoInitUrl();
+              window.location.href = LMS_LOGIN_URL;
             }}
             // LMS shares the u-SAINT SSO session — one login connects both, and
             // it is released together from the u-SAINT card. Say so instead of
