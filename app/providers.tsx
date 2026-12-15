@@ -8,18 +8,10 @@ import { ToastProvider } from "@/components/ui/toast";
 import { LibraryAuthProvider } from "@/contexts/LibraryAuthContext";
 import { McpSessionProvider } from "@/contexts/McpSessionContext";
 import { SaintAuthProvider } from "@/hooks/useSaintAuth";
-import { ApiError } from "@/lib/api/types";
+import { isRetryableQueryError } from "@/lib/query";
 
 function shouldRetry(failureCount: number, error: Error) {
-  if (failureCount >= 1) {
-    return false;
-  }
-
-  if (error instanceof ApiError && error.code === "VALIDATION_FAILED") {
-    return false;
-  }
-
-  return true;
+  return failureCount < 1 && isRetryableQueryError(error);
 }
 
 export function Providers({ children }: { children: React.ReactNode }) {

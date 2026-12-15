@@ -1,3 +1,10 @@
+import { ApiError } from "@/lib/api/types";
+
+export function isRetryableQueryError(error: unknown) {
+  if (!(error instanceof ApiError)) return true;
+  return error.code !== "VALIDATION_FAILED" && !(error.httpStatus >= 400 && error.httpStatus < 500);
+}
+
 export const THIRTY_SECONDS_MS = 30 * 1000;
 export const FIVE_MINUTES_MS = 5 * 60 * 1000;
 export const ONE_HOUR_MS = 60 * 60 * 1000;

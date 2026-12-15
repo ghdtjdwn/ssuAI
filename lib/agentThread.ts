@@ -21,11 +21,15 @@ const MAX_STORED_MESSAGES = 100;
 
 export function getOrCreateAgentThreadId(): string {
   if (typeof window === "undefined") return safeRandomId();
-  const stored = localStorage.getItem(AGENT_THREAD_ID_KEY);
-  if (stored) return stored;
-  const fresh = safeRandomId();
-  localStorage.setItem(AGENT_THREAD_ID_KEY, fresh);
-  return fresh;
+  try {
+    const stored = localStorage.getItem(AGENT_THREAD_ID_KEY);
+    if (stored) return stored;
+    const fresh = safeRandomId();
+    localStorage.setItem(AGENT_THREAD_ID_KEY, fresh);
+    return fresh;
+  } catch {
+    return safeRandomId();
+  }
 }
 
 export interface StoredAgentHistory<T> {
@@ -67,8 +71,16 @@ export function saveAgentHistory<T>(history: StoredAgentHistory<T>): void {
 
 export function clearAgentThread(): void {
   if (typeof window === "undefined") return;
-  localStorage.removeItem(AGENT_THREAD_ID_KEY);
-  localStorage.removeItem(AGENT_MESSAGES_KEY);
-  // Earlier builds kept the thread id per tab.
-  sessionStorage.removeItem(AGENT_THREAD_ID_KEY);
+  try {
+    localStorage.removeItem(AGENT_THREAD_ID_KEY);
+    localStorage.removeItem(AGENT_MESSAGES_KEY);
+  } catch {
+    // Browsers can deny storage access independently of cookie access.
+  }
+  try {
+    // Earlier builds kept the thread id per tab.
+    sessionStorage.removeItem(AGENT_THREAD_ID_KEY);
+  } catch {
+    // Logout must still complete when session storage is blocked.
+  }
 }

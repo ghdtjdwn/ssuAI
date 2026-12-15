@@ -259,3 +259,82 @@ describe("SaintAuthProvider", () => {
     expect(refreshAccessToken).toHaveBeenCalledTimes(1);
   });
 });
+
+it("ignores a profile response that arrives after logout", async () => {
+  vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: "old", accessTtlSeconds: 900 });
+  const profile = Promise.withResolvers<Awaited<ReturnType<typeof fetchMe>>>();
+  vi.mocked(fetchMe).mockReturnValue(profile.promise);
+  vi.mocked(callLogout).mockResolvedValue();
+  renderWithClient(<SaintAuthProvider><AuthHarness /></SaintAuthProvider>);
+  await waitFor(() => expect(fetchMe).toHaveBeenCalledOnce());
+  await act(async () => screen.getByRole("button", { name: "logout" }).click());
+  await act(async () => profile.resolve({
+    studentId: "old", name: "old", major: null, enrollmentStatus: null,
+  }));
+  expect(screen.getByTestId("auth").textContent).toBe("false");
+  expect(screen.getByTestId("loading").textContent).toBe("false");
+});
+
+it.each(["switch", "expired"])("clears private state on %s", async (mode) => {
+  const client = new QueryClient();
+  const profile = { studentId: "A", name: "A", major: null, enrollmentStatus: null };
+  vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: "token", accessTtlSeconds: 900 });
+  vi.mocked(fetchMe).mockResolvedValueOnce(profile);
+  render(
+    <QueryClientProvider client={client}>
+      <SaintAuthProvider><AuthHarness /></SaintAuthProvider>
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(screen.getByTestId("auth").textContent).toBe("true"));
+  for (const key of ["saint", "lms", "library"]) client.setQueryData([key, "private"], "A");
+  localStorage.setItem("ssuagent_thread_id", "thread-A");
+  if (mode === "switch") {
+    vi.mocked(fetchMe).mockResolvedValueOnce({ ...profile, studentId: "B", name: "B" });
+  } else {
+    vi.mocked(refreshAccessToken).mockRejectedValueOnce(new ApiError("UNAUTHORIZED", "", "", 401));
+  }
+  await act(async () => screen.getByRole("button", { name: "refresh" }).click());
+  expect(screen.getByTestId("name").textContent).toBe(mode === "switch" ? "B" : "");
+  for (const key of ["saint", "lms", "library"]) {
+    expect(client.getQueryData([key, "private"])).toBeUndefined();
+  }
+  expect(localStorage.getItem("ssuagent_thread_id")).toBeNull();
+});
+
+it("defers a due refresh in a hidden tab and resumes exactly once", async () => {
+  vi.useFakeTimers();
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  try {
+    vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: "token", accessTtlSeconds: 900 });
+    vi.mocked(fetchMe).mockResolvedValue({
+      studentId: "A", name: "A", major: null, enrollmentStatus: null,
+    });
+    await act(async () => {
+      renderWithClient(<SaintAuthProvider><AuthHarness /></SaintAuthProvider>);
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(900_000).then(() => undefined));
+    expect(refreshAccessToken).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue(false);
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(refreshAccessToken).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("lets the SSO return page exchange its code before starting a refresh", async () => {
+  history.replaceState(null, "", "/auth/return?code=fake");
+  try {
+    renderWithClient(<SaintAuthProvider><AuthHarness /></SaintAuthProvider>);
+    expect(refreshAccessToken).not.toHaveBeenCalled();
+    vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: "fresh", accessTtlSeconds: 900 });
+    vi.mocked(fetchMe).mockResolvedValue({ studentId: "B", name: "B", major: null, enrollmentStatus: null });
+    await act(async () => screen.getByRole("button", { name: "refresh" }).click());
+    expect(screen.getByTestId("name").textContent).toBe("B");
+  } finally {
+    history.replaceState(null, "", "/");
+  }
+});

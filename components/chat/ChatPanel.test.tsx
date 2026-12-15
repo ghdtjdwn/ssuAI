@@ -1144,3 +1144,18 @@ describe("ChatPanel", () => {
     });
   });
 });
+
+it("never carries a draft over to a different signed-in student", async () => {
+  const profile = { enrollmentStatus: null, major: null, name: "A", studentId: "A" };
+  setAuthState({ accessToken: "A", isAuthenticated: true, user: profile });
+  vi.mocked(createMcpWebSession).mockResolvedValue({
+    expiresAt: "2099-06-30T01:00:00Z", linkedProviders: ["SAINT"], mcpSessionId: "session-a",
+  });
+  const { rerender } = renderChat();
+  const input = await screen.findByLabelText("채팅 메시지");
+  fireEvent.change(input, { target: { value: "이전 계정의 임시 메시지" } });
+  expect(input).toHaveValue("이전 계정의 임시 메시지");
+  setAuthState({ accessToken: "B", isAuthenticated: true, user: { ...profile, studentId: "B" } });
+  rerender(<ChatPanel />);
+  expect(screen.getByLabelText("채팅 메시지")).toHaveValue("");
+});

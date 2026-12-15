@@ -79,7 +79,22 @@ interface ChatPanelProps {
   variant?: "page" | "widget";
 }
 
-export function ChatPanel({ variant = "page" }: ChatPanelProps = {}) {
+export function ChatPanel(props: ChatPanelProps = {}) {
+  const { isAuthenticated, user } = useSaintAuth();
+  const wasAuthenticated = useRef(isAuthenticated);
+  useEffect(() => {
+    if (wasAuthenticated.current && !isAuthenticated) {
+      clearAgentThread();
+      getOrCreateAgentThreadId();
+    }
+    wasAuthenticated.current = isAuthenticated;
+  }, [isAuthenticated]);
+  // Rotate the whole panel on account changes, not on JWT renewal. Late frames
+  // from the old request must never populate the new owner's draft or approval.
+  return <ChatSession key={isAuthenticated ? user?.studentId : null} {...props} />;
+}
+
+function ChatSession({ variant = "page" }: ChatPanelProps) {
   const { accessToken, isAuthenticated, user } = useSaintAuth();
   const owner = isAuthenticated ? (user?.studentId ?? null) : null;
   const {
@@ -115,7 +130,7 @@ export function ChatPanel({ variant = "page" }: ChatPanelProps = {}) {
   const abortRef = useRef<AbortController | null>(null);
   const stickToBottomRef = useRef(true);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
-  const previousIsAuthenticatedRef = useRef(isAuthenticated);
+  useEffect(() => () => abortRef.current?.abort(), []);
   // The saved conversation exists only in the browser: show it after hydration so the
   // server-rendered empty thread matches the first client render.
   const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false);
@@ -127,8 +142,8 @@ export function ChatPanel({ variant = "page" }: ChatPanelProps = {}) {
   }, [isStreaming, isResumingHitl]);
 
   useEffect(() => {
-    if (historyOwner) saveAgentHistory({ threadId, owner: historyOwner, messages });
-  }, [threadId, historyOwner, messages]);
+    if (historyOwner && ownsHistory) saveAgentHistory({ threadId, owner: historyOwner, messages });
+  }, [threadId, historyOwner, messages, ownsHistory]);
 
   // Another window of the app wrote the conversation: show its latest state here too,
   // unless this window is mid-answer (its own save lands when the answer settles).
@@ -144,28 +159,6 @@ export function ChatPanel({ variant = "page" }: ChatPanelProps = {}) {
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
-
-  useEffect(() => {
-    const wasAuthenticated = previousIsAuthenticatedRef.current;
-    previousIsAuthenticatedRef.current = isAuthenticated;
-    if (!wasAuthenticated || isAuthenticated) return;
-
-    // useSaintAuth.logout() already clears the stored id (it must work even
-    // when this panel is unmounted); this keeps the mounted panel's state in
-    // sync and covers non-logout auth losses (e.g. refresh expiry).
-    clearAgentThread();
-    setThreadId(getOrCreateAgentThreadId());
-    setMessages([]);
-    setHistoryOwner(null);
-    streamingContentRef.current = "";
-    setStreamingContent("");
-    setInput("");
-    setIsStreaming(false);
-    setPendingInterrupt(null);
-    pendingMcpSessionRef.current = null;
-    setError(null);
-    setIsResumingHitl(false);
-  }, [isAuthenticated]);
 
   // Follow new output only while the reader is at the bottom; scrolling up to reread
   // an earlier answer is not yanked back by every streamed token.
@@ -305,7 +298,7 @@ export function ChatPanel({ variant = "page" }: ChatPanelProps = {}) {
         // on every SSO re-login, and the thread id survives in sessionStorage).
         // Abandon the orphaned thread, mint a fresh one, and retry once so the
         // same user is not locked out of chat after reconnecting.
-        if (err instanceof AgentStreamError && err.status === 403) {
+        if (!controller.signal.aborted && err instanceof AgentStreamError && err.status === 403) {
           clearAgentThread();
           activeThread = getOrCreateAgentThreadId();
           setThreadId(activeThread);

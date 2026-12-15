@@ -383,3 +383,24 @@ describe("validateAgentPayload", () => {
     expect(validateAgentPayload("{" )?.status).toBe(400);
   });
 });
+
+it("stops reading a chunked body once the byte budget is exceeded", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const cancel = vi.fn();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(AGENT_MAX_REQUEST_BYTES));
+      controller.enqueue(new Uint8Array([1]));
+      controller.enqueue(new Uint8Array([2]));
+    },
+    pull(controller) { controller.close(); },
+    cancel,
+  });
+  const request = new Request("https://ssuai.example/api/agent/stream", {
+    method: "POST", body: stream, duplex: "half",
+  } as RequestInit);
+  expect((await proxyToAgent("/agent/stream", request)).status).toBe(413);
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(fetchMock).not.toHaveBeenCalled();
+});

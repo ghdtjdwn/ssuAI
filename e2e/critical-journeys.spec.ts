@@ -130,3 +130,37 @@ test("홈의 실험실 Web Vitals 예산을 기록하고 지킨다", async ({ pa
   expect(vitals!.lcp!).toBeLessThanOrEqual(2_500);
   expect(vitals!.cls).toBeLessThanOrEqual(0.1);
 });
+
+test("로그인 전 수집 안내를 확인하고 잘못된 링크에서 홈으로 돌아간다", async ({ page }) => {
+  await isolateFromLiveServices(page);
+  await page.goto("/auth/login");
+  await expect(page.getByText(/접속 기록은 1년간/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "개인정보 처리방침 보기" })).toHaveAttribute("href", "/privacy");
+  await page.goto("/missing-launch-page");
+  await page.getByRole("link", { name: "오늘의 대시보드로 돌아가기" }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("브라우저 저장소를 차단해도 첫 방문자가 채팅 화면을 열 수 있다", async ({ page }) => {
+  await isolateFromLiveServices(page);
+  await page.addInitScript(() => {
+    for (const key of ["localStorage", "sessionStorage"]) {
+      Object.defineProperty(window, key, {
+        get() { throw new DOMException("Blocked", "SecurityError"); },
+      });
+    }
+  });
+  await page.goto("/chat");
+  await expect(page.getByLabel("채팅 메시지")).toBeVisible();
+});
+
+test("검색용 주소는 공개 화면만 포함하고 홈 화면 아이콘을 제공한다", async ({ request }) => {
+  const robots = await request.get("/robots.txt");
+  expect(await robots.text()).toContain("Disallow: /auth/");
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  expect(sitemap).toContain("/campus</loc>");
+  expect(sitemap).not.toMatch(/\/(auth|api|admin|mcp)\b/);
+  const manifest = await (await request.get("/manifest.webmanifest")).json();
+  expect(manifest.start_url).toBe("/");
+  expect((await request.get(manifest.icons[0].src)).ok()).toBe(true);
+});

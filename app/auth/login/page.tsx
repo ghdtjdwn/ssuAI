@@ -28,11 +28,18 @@ export default function AuthLoginPage() {
 
         <h1 className="mt-7 text-[23px] font-bold text-foreground">SmartID 로그인</h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-          학교 SmartID(유세인트) 페이지에서 본인 확인 후 ssuAI 로 돌아옵니다. 시간표·성적·LMS 과제를
-          한 번에 불러옵니다. ssuAI 는 학생 비밀번호를 절대 저장하지 않아요.
+          ssuAI는 숭실대학교가 운영하지 않는 비공식 서비스입니다. 학교 SmartID에서 본인 확인 후
+          돌아오면 시간표·성적·LMS 과제를 볼 수 있어요. 학교 비밀번호는 저장하지 않아요.
         </p>
 
-        <SaintLoginButton className="mt-7 w-full" />
+        <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+          로그인하면 학번·이름·학과·학적 상태를 받아요. 학번과 연결된 접속 시각, 이용한 기능,
+          처리 결과 등 접속 기록은 1년간 보관해요.{" "}
+          <Link href="/privacy" className="font-semibold text-primary underline underline-offset-2">
+            개인정보 처리방침 보기
+          </Link>
+        </p>
+        <SaintLoginButton className="mt-5 w-full" />
 
         <p className="mt-5 border-t border-hairline pt-4 text-xs leading-relaxed text-subtle">
           로그인하지 않아도{" "}
@@ -41,11 +48,6 @@ export default function AuthLoginPage() {
           </Link>
           의 공개 기능(학식, 기숙사, 시설, 도서관 좌석·도서)은 그대로 쓸 수 있어요. AI 챗봇은 로그인한 뒤
           쓸 수 있어요.
-        </p>
-        <p className="mt-3 text-xs text-subtle">
-          <Link href="/privacy" className="underline underline-offset-2 hover:text-muted-foreground">
-            개인정보 처리방침
-          </Link>
         </p>
       </div>
     </main>

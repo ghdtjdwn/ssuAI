@@ -306,6 +306,7 @@ export function McpSessionProvider({ children }: { children: React.ReactNode }) 
       void ensureSession().catch(() => undefined);
     }, Math.max(0, Math.min(refreshIn, MAX_TIMER_MS)));
     const statusTimer = window.setInterval(() => {
+      if (document.hidden) return;
       void refreshSession().catch(() => undefined);
     }, STATUS_REFRESH_MS);
     return () => {

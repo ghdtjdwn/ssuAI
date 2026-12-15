@@ -199,6 +199,31 @@ export function visitorGeo(request: Request): { country?: string; city?: string 
   };
 }
 
+// Content-Length can be absent. Bound the bytes retained before JSON decoding.
+async function readAgentBody(request: Request): Promise<string | Response> {
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) return text + decoder.decode();
+      bytes += value.byteLength;
+      if (bytes > AGENT_MAX_REQUEST_BYTES) {
+        void reader.cancel().catch(() => undefined);
+        return invalidPayload("Request body too large", 413);
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } catch {
+    return invalidPayload("Incomplete request body", 400);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export async function proxyToAgent(path: string, request: Request): Promise<Response> {
   const key = process.env.AGENT_API_KEY?.trim();
   if (!key && process.env.VERCEL_ENV === "production") {
@@ -215,7 +240,8 @@ export async function proxyToAgent(path: string, request: Request): Promise<Resp
       return invalidPayload("Request body too large", 413);
     }
   }
-  const rawBody = await request.text();
+  const rawBody = await readAgentBody(request);
+  if (typeof rawBody !== "string") return rawBody;
   const payloadError = validateAgentPayload(rawBody);
   if (payloadError) return payloadError;
 
