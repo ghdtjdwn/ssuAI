@@ -240,3 +240,45 @@ test("일회용 코드 교환 후 한 번만 로그인하고 연결 해제 시 �
     "POST /api/auth/logout",
   ]);
 });
+
+test("혼잡 응답(429)을 받은 채플 카드는 오류를 띄우지 않고 기다렸다가 내용을 보여 준다", async ({ page }) => {
+  // The page asks again after about 5 and 10 seconds.
+  test.setTimeout(90_000);
+  await isolateFromLiveServices(page);
+  await page.route("**/api/auth/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const data = path === "/api/auth/me"
+      ? { studentId: "demo", name: "테스트", major: null, enrollmentStatus: null }
+      : { accessToken: "fixture", accessTtlSeconds: 900 };
+    await route.fulfill({ json: { data, error: null, traceId: "fixture" } });
+  });
+  let chapelCalls = 0;
+  await page.route("**/api/saint/chapel**", async (route) => {
+    chapelCalls += 1;
+    if (chapelCalls <= 2) {
+      await route.fulfill({
+        status: 429,
+        json: { data: null, error: { code: "UPSTREAM_RATE_LIMITED", message: "busy" }, traceId: "fixture" },
+      });
+      return;
+    }
+    const data = {
+      year: 2026, semester: "2", available: true, chapelTime: "수 10:30", chapelRoom: "한경직기념관",
+      seatNumber: "A-12", absenceAllowedCount: 3, absenceUsedCount: 1, result: null,
+      attendances: [], absenceApplications: [],
+    };
+    await route.fulfill({ json: { data, error: null, traceId: "fixture" } });
+  });
+
+  await page.goto("/academics");
+  const card = page.getByText("채플", { exact: true }).locator("xpath=ancestor::*[contains(@class,'h-full')][1]");
+  await expect.poll(() => chapelCalls).toBe(1);
+  // Refused once: still loading, no error and no retry button in this card.
+  await page.waitForTimeout(1_500);
+  await expect(card.getByRole("button", { name: /다시 시도/ })).toHaveCount(0);
+  await expect(card.getByText("채플 시간")).toHaveCount(0);
+
+  await expect(card.getByText("수 10:30")).toBeVisible({ timeout: 40_000 });
+  await expect(card.getByRole("button", { name: /다시 시도/ })).toHaveCount(0);
+  expect(chapelCalls).toBe(3);
+});
