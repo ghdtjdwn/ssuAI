@@ -29,7 +29,6 @@ export const metadata: Metadata = {
     type: "website",
     siteName: "ssuAI",
     locale: "ko_KR",
-    url: "/",
     title: "ssuAI",
     description: DESCRIPTION,
     images: [{ url: "/og.png", width: 1200, height: 630, alt: "ssuAI 홈 — 오늘의 브리핑과 위젯 대시보드" }],
