@@ -1,5 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { createElement, type ImgHTMLAttributes } from "react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppLaunchSplash } from "./AppLaunchSplash";
@@ -10,15 +9,16 @@ vi.mock("@/hooks/useSaintAuth", () => ({
   useSaintAuth: () => authState,
 }));
 
-vi.mock("next/image", () => ({
-  default: ({ fill, ...props }: ImgHTMLAttributes<HTMLImageElement> & { fill?: boolean }) => {
-    void fill;
-    return createElement("img", props);
-  },
-}));
+function mockViewport(matches: boolean) {
+  vi.stubGlobal("matchMedia", vi.fn(() => ({
+    matches,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })));
+}
 
 beforeEach(() => {
-  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
+  mockViewport(true);
 });
 
 afterEach(() => {
@@ -29,46 +29,43 @@ afterEach(() => {
 });
 
 describe("AppLaunchSplash", () => {
-  it("waits for the image, auth hydration, and minimum display time before leaving", () => {
+  it("shows the brand without an image request and exits as soon as auth settles", () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-07-18T20:00:00+09:00"));
     authState.isLoading = false;
 
     render(<AppLaunchSplash />);
-    fireEvent.load(screen.getByTestId("app-launch-splash-image"));
 
-    act(() => vi.advanceTimersByTime(1_199));
+    expect(screen.getByRole("status")).toHaveTextContent("ssuAI를 준비하고 있어요.");
+    expect(screen.getByText("ssuAI")).toBeVisible();
+    expect(screen.getByRole("status").querySelector("img")).toBeNull();
     expect(screen.getByTestId("app-launch-splash")).toHaveAttribute("data-phase", "visible");
 
-    act(() => vi.advanceTimersByTime(1));
+    act(() => vi.advanceTimersByTime(0));
     expect(screen.getByTestId("app-launch-splash")).toHaveAttribute("data-phase", "leaving");
 
-    act(() => vi.advanceTimersByTime(420));
+    act(() => vi.advanceTimersByTime(200));
     expect(screen.queryByTestId("app-launch-splash")).not.toBeInTheDocument();
   });
 
   it("releases the UI after the maximum wait even when loading does not settle", () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-07-18T20:00:00+09:00"));
 
     render(<AppLaunchSplash />);
 
-    act(() => vi.advanceTimersByTime(3_200));
+    act(() => vi.advanceTimersByTime(2_600));
     expect(screen.getByTestId("app-launch-splash")).toHaveAttribute("data-phase", "leaving");
 
-    act(() => vi.advanceTimersByTime(420));
+    act(() => vi.advanceTimersByTime(200));
     expect(screen.queryByTestId("app-launch-splash")).not.toBeInTheDocument();
   });
 
   it("does not return for a later background auth refresh", () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-07-18T20:00:00+09:00"));
     authState.isLoading = false;
 
     const view = render(<AppLaunchSplash />);
-    fireEvent.load(screen.getByTestId("app-launch-splash-image"));
-    act(() => vi.advanceTimersByTime(1_200));
-    act(() => vi.advanceTimersByTime(420));
+    act(() => vi.advanceTimersByTime(0));
+    act(() => vi.advanceTimersByTime(200));
     expect(screen.queryByTestId("app-launch-splash")).not.toBeInTheDocument();
 
     authState.isLoading = true;
@@ -76,34 +73,41 @@ describe("AppLaunchSplash", () => {
     expect(screen.queryByTestId("app-launch-splash")).not.toBeInTheDocument();
   });
 
-  it("does not request the mobile artwork on a desktop viewport", () => {
-    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false })));
+  it("keeps the desktop accessible without a launch cover", () => {
+    mockViewport(false);
 
-    render(<AppLaunchSplash />);
+    render(
+      <>
+        <AppLaunchSplash />
+        <main data-app-shell-region />
+      </>,
+    );
 
     expect(screen.getByTestId("app-launch-splash")).toHaveClass("lg:hidden");
-    expect(screen.queryByTestId("app-launch-splash-image")).not.toBeInTheDocument();
+    expect(screen.getByRole("main")).not.toHaveAttribute("inert");
   });
 
   it("temporarily removes the covered app from keyboard and assistive-tech navigation", () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-07-18T20:00:00+09:00"));
-    authState.isLoading = false;
 
-    render(
+    const shell = () => (
       <>
         <AppLaunchSplash />
         <main data-app-shell-region data-testid="app-region">
           앱 화면
         </main>
-      </>,
+      </>
     );
-    fireEvent.load(screen.getByTestId("app-launch-splash-image"));
+    const view = render(shell());
 
     expect(screen.getByTestId("app-region")).toHaveAttribute("inert");
     expect(screen.getByTestId("app-region")).toHaveAttribute("aria-busy", "true");
 
-    act(() => vi.advanceTimersByTime(1_200));
+    act(() => vi.advanceTimersByTime(500));
+    authState.isLoading = false;
+    expect(screen.getByTestId("app-region")).toHaveAttribute("inert");
+    view.rerender(shell());
+    act(() => vi.advanceTimersByTime(0));
     expect(screen.getByTestId("app-region")).not.toHaveAttribute("inert");
     expect(screen.getByTestId("app-region")).not.toHaveAttribute("aria-busy");
   });
