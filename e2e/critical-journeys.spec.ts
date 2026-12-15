@@ -86,26 +86,41 @@ test("실행 중인 Next 응답은 기본 브라우저 보안 헤더를 보낸�
   });
 });
 
-test("모바일 첫 진입 스플래시는 종료 후 화면 이동 때 다시 표시되지 않는다", async ({
+test("시작 로고는 모바일 첫 진입에만 보이고 화면 이동 때 다시 표시되지 않는다", async ({
   page,
 }, testInfo) => {
-  test.skip(testInfo.project.name !== "chromium-mobile", "모바일 전용 시작 화면");
-
   await isolateFromLiveServices(page);
+  // Hold the first refresh so a fast fixture cannot race the splash assertions.
+  let releaseRefresh!: () => void;
+  const refresh = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+  await page.route("**/api/auth/refresh", async (route) => {
+    await refresh;
+    await route.fulfill({ status: 401, json: {} });
+  });
   await page.goto("/", { waitUntil: "domcontentloaded" });
-
   const splash = page.getByTestId("app-launch-splash");
-  const splashImage = page.getByTestId("app-launch-splash-image");
-  await expect(splash).toBeVisible();
-  await expect(splashImage).toHaveCSS(
-    "animation-name",
-    /launch-splash-reveal.*launch-splash-breathe/,
-  );
+  const mobile = testInfo.project.name === "chromium-mobile";
+  try {
+    if (mobile) {
+      const brand = splash.getByText("ssuAI", { exact: true });
+      await expect(brand).toBeVisible();
+      await expect(splash.locator("img")).toHaveCount(0);
+      await expect(splash.locator(".launch-brand")).toHaveCSS("animation-name", "launch-settle");
+      await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
+      await expect(splash.locator(".launch-brand")).toHaveCSS("animation-name", "none");
+      await expect(splash).toHaveCSS("background-color", "rgb(12, 16, 22)");
+    } else {
+      await expect(splash).toBeHidden();
+      await expect(page.getByRole("main")).toBeVisible();
+    }
+  } finally {
+    releaseRefresh();
+  }
 
   await expect(splash).toHaveCount(0, { timeout: 5_000 });
 
   await page
-    .getByRole("navigation", { name: "하단 탭" })
+    .getByRole("navigation", { name: mobile ? "하단 탭" : "주 메뉴" })
     .getByRole("link", { name: "챗봇" })
     .click();
   await expect(page).toHaveURL(/\/chat\/?$/);
