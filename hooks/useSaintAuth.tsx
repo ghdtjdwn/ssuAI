@@ -55,7 +55,19 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
   // first-attempt login failure — a frontend race, not the backend FFI warmup.)
   const refreshInFlight = useRef<Promise<boolean> | null>(null);
 
+  const generation = useRef(0);
+  const cacheOwner = useRef<string | null>(null);
+  const clearPrivateState = useCallback(() => {
+    cacheOwner.current = null;
+    for (const scope of ["saint", "lms", "library"]) {
+      queryClient.removeQueries({ queryKey: [scope] });
+    }
+    clearAgentThread();
+  }, [queryClient]);
+
   const refresh = useCallback((): Promise<boolean> => {
+    if (logoutInFlight.current) return Promise.resolve(false);
+    const current = generation.current;
     if (refreshInFlight.current) {
       return refreshInFlight.current;
     }
@@ -63,39 +75,50 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
       setIsLoading(true);
       try {
         const { accessToken: newAccess, accessTtlSeconds } = await refreshAccessToken();
+        if (generation.current !== current) return false;
         const me = await fetchMe(newAccess);
+        if (generation.current !== current) return false;
+        if (cacheOwner.current !== null && cacheOwner.current !== me.studentId) {
+          clearPrivateState();
+        }
+        cacheOwner.current = me.studentId;
         accessTtlRef.current = accessTtlSeconds;
         setAccessToken(newAccess);
         setUser(me);
         return true;
       } catch (error) {
+        if (generation.current !== current) return false;
         // 401 = anonymous visitor with no refresh cookie. Silent.
         if (!(error instanceof ApiError && error.httpStatus === 401)) {
           console.warn("ssuAI auth refresh failed", error);
         } else {
           // The session is gone (expired, or another person on this browser): its saved chat
           // must not outlive it. Transient failures keep the history.
-          clearAgentThread();
+          clearPrivateState();
         }
         setAccessToken(null);
         setUser(null);
         return false;
       } finally {
-        setIsLoading(false);
+        if (generation.current === current) setIsLoading(false);
       }
     })();
     refreshInFlight.current = run;
     void run.finally(() => {
-      refreshInFlight.current = null;
+      if (refreshInFlight.current === run) refreshInFlight.current = null;
     });
     return run;
-  }, []);
+  }, [clearPrivateState]);
 
   const logout = useCallback(async (): Promise<void> => {
     // If a logout is already running, join it instead of firing another.
     if (logoutInFlight.current) {
       return logoutInFlight.current;
     }
+    // A late refresh or /me response must not restore a logged-out identity.
+    generation.current += 1;
+    refreshInFlight.current = null;
+    setIsLoading(false);
     const run = (async () => {
       try {
         await callLogout();
@@ -104,17 +127,7 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
       }
       setAccessToken(null);
       setUser(null);
-      // Drop cached private data so a different account on the same browser
-      // never sees the previous user's grades/assignments/loans.
-      queryClient.removeQueries({ queryKey: ["saint"] });
-      queryClient.removeQueries({ queryKey: ["lms"] });
-      queryClient.removeQueries({ queryKey: ["library"] });
-      // Drop the ssuAgent conversation thread id: the agent binds a thread to
-      // the mcp_session_id that first used it, and that session rotates on
-      // re-login — a surviving thread id would 403 the same user after they
-      // reconnect. Must live here (not only in the chat panel) so logging out
-      // from any tab clears it even when the chat UI is unmounted.
-      clearAgentThread();
+      clearPrivateState();
     })();
     logoutInFlight.current = run;
     try {
@@ -122,7 +135,7 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
     } finally {
       logoutInFlight.current = null;
     }
-  }, [queryClient]);
+  }, [clearPrivateState]);
 
   // Try to hydrate on first mount. If the user has a valid refresh cookie
   // from a previous SSO flow, they will appear logged in without clicking
@@ -132,6 +145,11 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     hasHydrated.current = true;
+    // The return page owns the single-use exchange. A concurrent refresh here
+    // could rotate the previous account's cookie before the exchange completes.
+    if (window.location.pathname === "/auth/return" && new URLSearchParams(window.location.search).get("code")) {
+      return;
+    }
     void refresh();
   }, [refresh]);
 
@@ -140,9 +158,24 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
   // time a new access token is issued (accessToken state change).
   useEffect(() => {
     if (!accessToken) return;
-    const delay = Math.max(0, (accessTtlRef.current - 120) * 1000);
-    const timer = setTimeout(() => void refresh(), delay);
-    return () => clearTimeout(timer);
+    const ttl = accessTtlRef.current;
+    const delay = Math.max(1, ttl - Math.min(120, ttl / 2)) * 1000;
+    const refreshWhenVisible = () => {
+      if (document.hidden) return;
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      void refresh();
+    };
+    const timer = setTimeout(() => {
+      if (document.hidden) {
+        document.addEventListener("visibilitychange", refreshWhenVisible);
+      } else {
+        refreshWhenVisible();
+      }
+    }, delay);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
   }, [accessToken, refresh]);
 
   const value: SaintAuthState = {

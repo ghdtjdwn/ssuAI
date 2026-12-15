@@ -163,3 +163,17 @@ describe("LibraryAuthProvider", () => {
     expect(screen.getByTestId("connected").textContent).toBe("true");
   });
 });
+
+it("keeps the tab usable when the browser blocks session storage", async () => {
+  const blocked = vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+    throw new DOMException("Blocked", "SecurityError");
+  });
+  try {
+    setup();
+    expect(screen.getByTestId("connected")).toHaveTextContent("false");
+    act(() => screen.getByRole("button", { name: "refresh credentials" }).click());
+    expect(screen.getByTestId("connected")).toHaveTextContent("true");
+  } finally {
+    blocked.mockRestore();
+  }
+});

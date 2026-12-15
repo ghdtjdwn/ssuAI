@@ -94,7 +94,15 @@ export async function* readAgentStream(response: Response): AsyncGenerator<Agent
 export class AgentStreamError extends Error {
   readonly status: number;
   constructor(endpoint: string, status: number) {
-    super(`ssuAgent ${endpoint} returned ${status}`);
+    super(
+      status === 429
+        ? "요청이 많아요. 잠시 후 다시 시도해 주세요."
+        : status >= 500 && endpoint === "/agent/resume"
+          ? "처리 결과를 확인할 수 없어요. 잠시 후 처리 상태를 먼저 확인해 주세요."
+          : status >= 500
+            ? "AI 서비스에 연결하지 못했어요. 잠시 후 다시 시도해 주세요."
+            : `요청을 처리하지 못했어요. (오류 ${status})`,
+    );
     this.name = "AgentStreamError";
     this.status = status;
   }

@@ -14,9 +14,9 @@ describe("PrivacyPage", () => {
     expect(screen.getByText("Grafana Labs (Grafana Cloud)")).toBeInTheDocument();
     expect(screen.getByText(/학번·이름이 포함된 접속 기록은 국내 서버에만 보관/)).toBeInTheDocument();
     expect(screen.getByText(/학교 시스템 비밀번호/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "문의 남기기" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "seongjuice999@gmail.com" })).toHaveAttribute(
       "href",
-      "https://github.com/ghdtjdwn/ssuAI/issues",
+      "mailto:seongjuice999@gmail.com",
     );
   });
 });

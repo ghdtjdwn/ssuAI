@@ -102,3 +102,11 @@ describe("agent stream client", () => {
     expect(events).toEqual([{ type: "done" }]);
   });
 });
+
+it.each([429, 502, 503, 504])("explains a busy chat service in Korean (%i)", async (status) => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("private", { status })));
+  await expect(startAgentStream("hi", "t1", null, false, "token")).rejects.toMatchObject({
+    status,
+    message: expect.stringContaining("잠시 후"),
+  });
+});

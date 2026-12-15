@@ -10,6 +10,7 @@ import {
   type LibraryWaitRequest,
 } from "@/lib/api/library";
 import { ApiError } from "@/lib/api/types";
+import { isRetryableQueryError } from "@/lib/query";
 
 const TERMINAL_WAIT_STATUSES = new Set([
   "SUCCEEDED",
@@ -55,7 +56,7 @@ export function useCurrentWait() {
     refetchIntervalInBackground: false,
     retry: (failureCount, error) => {
       if (isLibraryAuthError(error)) return false;
-      return failureCount < 2;
+      return failureCount < 2 && isRetryableQueryError(error);
     },
   });
 }

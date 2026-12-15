@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono } from "next/font/google";
 
+import { SITE_URL } from "@/lib/site";
 import { AppShell } from "@/components/shell/AppShell";
 
 import { Providers } from "./providers";
@@ -12,7 +13,6 @@ const jetbrains = JetBrains_Mono({
   variable: "--font-jetbrains",
 });
 
-const SITE_URL = "https://ssuai.vercel.app";
 const DESCRIPTION =
   "숭실대 공개 캠퍼스 정보와 개인 학사·LMS·도서관 데이터를 대시보드와 승인 기반 AI 챗봇으로 연결하는 비공식 웹 앱. " +
   "Unofficial Soongsil University campus dashboard with approval-gated AI chat.";

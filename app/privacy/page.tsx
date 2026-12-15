@@ -6,7 +6,7 @@ export const metadata: Metadata = {
 };
 
 const EFFECTIVE_DATE = "2026년 12월 3일";
-const CONTACT_URL = "https://github.com/ghdtjdwn/ssuAI/issues";
+const CONTACT_EMAIL = "seongjuice999@gmail.com";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -178,10 +178,11 @@ export default function PrivacyPage() {
       <Section title="7. 개인정보 보호책임자와 문의">
         <p>
           서비스 운영자 ·{" "}
-          <a href={CONTACT_URL} className="font-medium text-primary underline underline-offset-2" rel="noreferrer">
-            문의 남기기
+          <a href={`mailto:${CONTACT_EMAIL}`} className="font-medium text-primary underline underline-offset-2" rel="noreferrer">
+            {CONTACT_EMAIL}
           </a>
         </p>
+        <p>열람·정정·삭제·처리 정지나 회원 탈퇴 요청은 위 이메일로 보내 주세요. 첫 메일에는 요청 유형만 적어 주세요. 비밀번호나 인증 코드는 보내지 마세요.</p>
       </Section>
 
       <Section title="8. 변경">

@@ -20,22 +20,27 @@ const STORAGE_EVENT = "ssuai:library-connected";
 
 function readStorage(): boolean {
   if (typeof window === "undefined") return false;
-  return sessionStorage.getItem(STORAGE_KEY) === "true";
+  try {
+    return sessionStorage.getItem(STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
 }
 
 function writeStorage(v: boolean) {
-  if (typeof window === "undefined") return;
-  if (v) {
-    sessionStorage.setItem(STORAGE_KEY, "true");
-  } else {
-    sessionStorage.removeItem(STORAGE_KEY);
+  try {
+    if (v) sessionStorage.setItem(STORAGE_KEY, "true");
+    else sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    return false;
   }
   window.dispatchEvent(new Event(STORAGE_EVENT));
+  return true;
 }
 
 function subscribeStorage(onStoreChange: () => void) {
   const onStorage = (event: StorageEvent) => {
-    if (event.storageArea === sessionStorage && event.key === STORAGE_KEY) {
+    if (event.key === STORAGE_KEY) {
       onStoreChange();
     }
   };
@@ -66,18 +71,20 @@ const LibraryAuthContext = createContext<LibraryAuthState>({
 export function LibraryAuthProvider({ children }: { children: ReactNode }) {
   // useSyncExternalStore supplies the same `false` snapshot to SSR and the
   // hydration pass, then reconciles the tab-scoped sessionStorage value.
-  const isConnected = useSyncExternalStore(subscribeStorage, readStorage, () => false);
+  const stored = useSyncExternalStore(subscribeStorage, readStorage, () => false);
+  const [tabHint, setTabHint] = useState<boolean | null>(null);
+  const isConnected = tabHint ?? stored;
   const [credentialRevision, setCredentialRevision] = useState(0);
   const queryClient = useQueryClient();
 
   const setConnected = useCallback((v: boolean) => {
-    writeStorage(v);
+    setTabHint(writeStorage(v) ? null : v);
   }, []);
 
   const markCredentialsRefreshed = useCallback(() => {
-    writeStorage(true);
+    setConnected(true);
     setCredentialRevision((revision) => revision + 1);
-  }, []);
+  }, [setConnected]);
 
   const logout = useCallback(async () => {
     try {
@@ -85,10 +92,10 @@ export function LibraryAuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.warn("ssuAI library logout failed", error);
     }
-    writeStorage(false);
+    setConnected(false);
     queryClient.removeQueries({ queryKey: ["library", "seats"] });
     queryClient.removeQueries({ queryKey: ["library", "loans"] });
-  }, [queryClient]);
+  }, [queryClient, setConnected]);
 
   useEffect(() => {
     return queryClient.getQueryCache().subscribe((event) => {
