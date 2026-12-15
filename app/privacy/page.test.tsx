@@ -9,6 +9,7 @@ describe("PrivacyPage", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "개인정보 처리방침" })).toBeInTheDocument();
     expect(screen.getAllByRole("cell", { name: "접속 기록" })).toHaveLength(2);
+    expect(screen.getByRole("cell", { name: /LMS 포함 최대 7일/ })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "1년" })).toBeInTheDocument();
     expect(screen.getByText(/질문 문장만 남고, 조회 결과와 답변은 남기지 않습니다/)).toBeInTheDocument();
     expect(screen.getByText("Grafana Labs (Grafana Cloud)")).toBeInTheDocument();

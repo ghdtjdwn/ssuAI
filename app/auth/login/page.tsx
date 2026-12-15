@@ -1,7 +1,7 @@
-import { Bot } from "lucide-react";
+import { Bot, LogIn } from "lucide-react";
 import Link from "next/link";
 
-import { SaintLoginButton } from "@/components/auth/SaintLoginButton";
+import { Button } from "@/components/ui/button";
 
 // Prevent Vercel edge caching so the post-SSO return always renders with the
 // latest JS bundles rather than a stale cached HTML shell (same class of bug
@@ -12,7 +12,12 @@ export const metadata = {
   title: "SmartID 로그인",
 };
 
-export default function AuthLoginPage() {
+export default async function AuthLoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ provider?: string | string[] }>;
+}) {
+  const isLms = (await searchParams).provider === "lms";
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-12 sm:px-6">
       <div className="w-full max-w-md animate-fadeUp rounded-card border border-hairline bg-surface p-8 shadow-e2">
@@ -39,7 +44,12 @@ export default function AuthLoginPage() {
             개인정보 처리방침 보기
           </Link>
         </p>
-        <SaintLoginButton className="mt-5 w-full" />
+        <Button asChild className="mt-5 w-full">
+          <a href={isLms ? "/api/auth/lms/sso-init" : "/api/auth/saint/sso-init"}>
+            <LogIn className="h-4 w-4" aria-hidden />
+            {isLms ? "LMS로 로그인" : "유세인트로 로그인"}
+          </a>
+        </Button>
 
         <p className="mt-5 border-t border-hairline pt-4 text-xs leading-relaxed text-subtle">
           로그인하지 않아도{" "}

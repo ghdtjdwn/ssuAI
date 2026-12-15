@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { getSsoInitUrl } from "@/lib/api/auth";
+import { SAINT_LOGIN_URL } from "@/lib/api/auth";
 import { useSaintAuth } from "@/hooks/useSaintAuth";
 
 interface CircuitBreakerInfo {
@@ -182,7 +182,7 @@ export default function AdminDashboardPage() {
           <h1 className="text-xl font-bold text-slate-100">관리자 대시보드</h1>
           <p className="text-slate-400 text-sm">이 페이지는 로그인이 필요합니다.</p>
           <a
-            href={getSsoInitUrl()}
+            href={SAINT_LOGIN_URL}
             className="inline-block px-4 py-2 text-sm font-semibold bg-teal-600 hover:bg-teal-500 text-white rounded-lg transition"
           >
             u-SAINT 로그인

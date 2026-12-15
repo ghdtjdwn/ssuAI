@@ -1,4 +1,4 @@
-import { fetchJson, getApiBaseUrl } from "./client";
+import { fetchJson } from "./client";
 
 export interface AuthMe {
   studentId: string;
@@ -58,16 +58,6 @@ export async function callLogout(): Promise<void> {
   });
 }
 
-/**
- * Build the absolute URL the browser should navigate to in order to
- * kick off the SmartID SSO flow. The backend's `/sso-init` endpoint
- * 302s to SmartID with `apiReturnUrl` already baked in, so the
- * frontend never has to know the SmartID URL or compose query params.
- */
-export function getSsoInitUrl(): string {
-  return `${getApiBaseUrl()}/api/auth/saint/sso-init`;
-}
-
-export function getLmsSsoInitUrl(): string {
-  return `${getApiBaseUrl()}/api/auth/lms/sso-init`;
-}
+// Entry points show the collection notice before the user leaves for SmartID.
+export const SAINT_LOGIN_URL = "/auth/login";
+export const LMS_LOGIN_URL = "/auth/login?provider=lms";

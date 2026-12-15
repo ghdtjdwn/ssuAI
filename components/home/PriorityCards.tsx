@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useLmsAssignments } from "@/hooks/useLmsAssignments";
 import { useSaintAuth } from "@/hooks/useSaintAuth";
 import { useSaintGraduation } from "@/hooks/useSaintGraduation";
-import { getLmsSsoInitUrl, getSsoInitUrl } from "@/lib/api/auth";
+import { LMS_LOGIN_URL, SAINT_LOGIN_URL } from "@/lib/api/auth";
 import { cn } from "@/lib/utils";
 
 import {
@@ -134,7 +134,7 @@ export function PriorityCards() {
         icon={Clock}
         title="마감 임박 과제"
         desc="LMS를 연결하면 가장 급한 마감을 골라 알려드려요."
-        onConnect={() => (window.location.href = getLmsSsoInitUrl())}
+        onConnect={() => (window.location.href = LMS_LOGIN_URL)}
       />
     );
   } else {
@@ -238,7 +238,7 @@ export function PriorityCards() {
         icon={Church}
         title="채플 이수 현황"
         desc="u-SAINT를 연결하면 남은 채플 횟수를 챙겨드려요."
-        onConnect={() => (window.location.href = getSsoInitUrl())}
+        onConnect={() => (window.location.href = SAINT_LOGIN_URL)}
       />
     );
   } else if (chapelReq) {

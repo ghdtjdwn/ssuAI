@@ -27,12 +27,12 @@ afterEach(() => {
 });
 
 describe("SaintLoginButton", () => {
-  it("navigates to the same-origin sso-init endpoint on click", () => {
+  it("navigates to the same-origin login notice on click", () => {
     render(<SaintLoginButton />);
 
     fireEvent.click(screen.getByRole("button", { name: /유세인트로 로그인/ }));
 
-    expect(window.location.href).toBe("/api/auth/saint/sso-init");
+    expect(window.location.href).toBe("/auth/login");
   });
 
   it("keeps browser navigation same-origin even when an API base env exists", () => {
@@ -41,7 +41,7 @@ describe("SaintLoginButton", () => {
     render(<SaintLoginButton />);
     fireEvent.click(screen.getByRole("button", { name: /유세인트로 로그인/ }));
 
-    expect(window.location.href).toBe("/api/auth/saint/sso-init");
+    expect(window.location.href).toBe("/auth/login");
   });
 
   it("renders a custom label when supplied", () => {

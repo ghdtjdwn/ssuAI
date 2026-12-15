@@ -10,7 +10,7 @@ vi.mock("@/hooks/useSaintAuth", () => ({
 }));
 
 vi.mock("@/lib/api/auth", () => ({
-  getSsoInitUrl: () => "/api/auth/sso/init",
+  SAINT_LOGIN_URL: "/auth/login",
 }));
 
 const mockUseSaintAuth = vi.mocked(useSaintAuth);

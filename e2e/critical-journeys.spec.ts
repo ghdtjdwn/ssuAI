@@ -164,3 +164,64 @@ test("검색용 주소는 공개 화면만 포함하고 홈 화면 아이콘을 
   expect(manifest.start_url).toBe("/");
   expect((await request.get(manifest.icons[0].src)).ok()).toBe(true);
 });
+
+test("채팅과 LMS 연결은 수집 안내를 거쳐 선택한 학교 로그인으로만 이동한다", async ({ page }) => {
+  await isolateFromLiveServices(page);
+  await page.goto("/chat");
+  await page.getByRole("button", { name: "u-SAINT 로그인" }).click();
+  await expect(page).toHaveURL(/\/auth\/login$/);
+  await expect(page.getByText(/접속 기록은 1년간/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "유세인트로 로그인" })).toHaveAttribute(
+    "href", "/api/auth/saint/sso-init",
+  );
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /서비스 연결 0\/3/ }).click();
+  await page.getByRole("button", { name: "LMS 연결", exact: true }).click();
+  await expect(page).toHaveURL(/\/auth\/login\?provider=lms$/);
+  await expect(page.getByText(/접속 기록은 1년간/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "LMS로 로그인" })).toHaveAttribute(
+    "href", "/api/auth/lms/sso-init",
+  );
+});
+
+test("일회용 코드 교환 후 한 번만 로그인하고 연결 해제 시 프로필을 지운다", async ({ page }) => {
+  await isolateFromLiveServices(page);
+  const calls: string[] = [];
+  await page.route("**/api/auth/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    calls.push(request.method() + " " + path);
+    const data = path === "/api/auth/me"
+      ? { studentId: "demo", name: "테스트", major: null, enrollmentStatus: null }
+      : path === "/api/auth/logout" ? null : { accessToken: "fixture", accessTtlSeconds: 900 };
+    await route.fulfill({ json: { data, error: null, traceId: "fixture" } });
+  });
+  await page.route("**/api/mcp/auth/web-session", async (route) => {
+    const data = {
+      mcpSessionId: "fixture",
+      expiresAt: new Date(Date.now() + 900_000).toISOString(),
+      availableProviders: ["SAINT"],
+      linkedProviders: ["SAINT"],
+      providerHealth: { SAINT: "VALID" },
+    };
+    await route.fulfill({ json: { data, error: null, traceId: "fixture" } });
+  });
+
+  await page.goto("/auth/return?code=fixture");
+  await expect(page).toHaveURL(/\/$/);
+  const profile = page.getByRole("img", { name: "테스트 프로필" });
+  await expect(profile.last()).toBeVisible();
+  await page.getByRole("button", { name: /서비스 연결 1\/3/ }).click();
+  await page.getByRole("button", { name: "u-SAINT 연결 해제" }).click();
+  await expect(page.getByRole("button", { name: "u-SAINT 연결", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(profile).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "비로그인" }).last()).toBeVisible();
+  expect(calls).toEqual([
+    "POST /api/auth/exchange",
+    "POST /api/auth/refresh",
+    "GET /api/auth/me",
+    "POST /api/auth/logout",
+  ]);
+});
