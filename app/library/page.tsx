@@ -165,19 +165,19 @@ export default function LibraryPage() {
   const { refetch: refetchFloor6 } = floor6;
   useLibrarySeatSse(
     -1,
-    useCallback(() => void refetchFloorB1(), [refetchFloorB1]),
+    useCallback(() => void refetchFloorB1({ cancelRefetch: false }), [refetchFloorB1]),
   );
   useLibrarySeatSse(
     2,
-    useCallback(() => void refetchFloor2(), [refetchFloor2]),
+    useCallback(() => void refetchFloor2({ cancelRefetch: false }), [refetchFloor2]),
   );
   useLibrarySeatSse(
     5,
-    useCallback(() => void refetchFloor5(), [refetchFloor5]),
+    useCallback(() => void refetchFloor5({ cancelRefetch: false }), [refetchFloor5]),
   );
   useLibrarySeatSse(
     6,
-    useCallback(() => void refetchFloor6(), [refetchFloor6]),
+    useCallback(() => void refetchFloor6({ cancelRefetch: false }), [refetchFloor6]),
   );
 
   const spaces: SpaceEntry[] = queries.flatMap((query) => {

@@ -1,11 +1,11 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LibraryAuthProvider, useLibraryAuth } from "./LibraryAuthContext";
 import { McpSessionProvider } from "./McpSessionContext";
 import { useSaintAuth, type SaintAuthState } from "@/hooks/useSaintAuth";
-import { createMcpWebSession, type McpProvider } from "@/lib/api/agent";
+import { createMcpWebSession, getMcpWebSessionStatus, type McpProvider } from "@/lib/api/agent";
 
 vi.mock("@/hooks/useSaintAuth", () => ({ useSaintAuth: vi.fn() }));
 vi.mock("@/lib/api/library", () => ({ logoutLibrary: vi.fn().mockResolvedValue(null) }));
@@ -59,5 +59,50 @@ describe("McpSessionProvider library flag", () => {
 
     await waitFor(() => expect(createMcpWebSession).toHaveBeenCalled());
     expect(screen.getByTestId("connected")).toHaveTextContent("false");
+  });
+});
+
+describe("McpSessionProvider status refresh", () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    vi.mocked(createMcpWebSession).mockReset();
+    vi.mocked(getMcpWebSessionStatus).mockReset();
+    vi.mocked(useSaintAuth).mockReturnValue({
+      accessToken: "jwt",
+      isAuthenticated: true,
+      user: { studentId: "20260001" },
+    } as SaintAuthState);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("skips a focus refresh within 60 seconds of the last successful check", async () => {
+    const start = Date.now();
+    const now = vi.spyOn(Date, "now").mockReturnValue(start);
+    renderWithSession(["SAINT"]);
+    vi.mocked(getMcpWebSessionStatus).mockResolvedValue({
+      mcpSessionId: "session-1",
+      expiresAt: new Date(start + 3_600_000).toISOString(),
+      linkedProviders: ["SAINT"],
+      availableProviders: ["SAINT"],
+      providerHealth: {},
+    });
+    await waitFor(() => expect(createMcpWebSession).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId("connected")).toBeInTheDocument());
+
+    // A new session reports provider health as unknown, so the first focus still checks.
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(getMcpWebSessionStatus).toHaveBeenCalledTimes(1));
+
+    now.mockReturnValue(start + 59_000);
+    window.dispatchEvent(new Event("focus"));
+    await Promise.resolve();
+    expect(getMcpWebSessionStatus).toHaveBeenCalledTimes(1);
+
+    now.mockReturnValue(start + 61_000);
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(getMcpWebSessionStatus).toHaveBeenCalledTimes(2));
   });
 });

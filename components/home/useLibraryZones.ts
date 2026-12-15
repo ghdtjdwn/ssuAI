@@ -24,10 +24,11 @@ export function useLibraryZones() {
   const f6 = useLibrarySeatStatus(6);
 
   // useLibrarySeatSse keeps the latest callback in a ref, so inline closures are fine.
-  useLibrarySeatSse(-1, () => void b1.refetch());
-  useLibrarySeatSse(2, () => void f2.refetch());
-  useLibrarySeatSse(5, () => void f5.refetch());
-  useLibrarySeatSse(6, () => void f6.refetch());
+  // Several home surfaces share these queries; join an in-flight fetch instead of cancelling and resending it.
+  useLibrarySeatSse(-1, () => void b1.refetch({ cancelRefetch: false }));
+  useLibrarySeatSse(2, () => void f2.refetch({ cancelRefetch: false }));
+  useLibrarySeatSse(5, () => void f5.refetch({ cancelRefetch: false }));
+  useLibrarySeatSse(6, () => void f6.refetch({ cancelRefetch: false }));
 
   const queries = [b1, f2, f5, f6];
 

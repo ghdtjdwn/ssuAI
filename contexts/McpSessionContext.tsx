@@ -23,7 +23,8 @@ import { ApiError } from "@/lib/api/types";
 import { isProviderUsable } from "@/lib/mcpConnections";
 
 const REFRESH_SKEW_MS = 30_000;
-const STATUS_REFRESH_MS = 60_000;
+const STATUS_REFRESH_MS = 5 * 60_000;
+const STATUS_MIN_INTERVAL_MS = 60_000;
 const MAX_TIMER_MS = 2_147_000_000;
 const SESSION_ERROR_MESSAGE =
   "개인 서비스 연결 세션을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.";
@@ -126,6 +127,7 @@ export function McpSessionProvider({ children }: { children: React.ReactNode }) 
     token: object;
     promise: Promise<McpSession | null>;
   } | null>(null);
+  const lastVerifiedAtRef = useRef(0);
   const [session, setSession] = useState<McpSession | null>(null);
   const [status, setStatus] = useState<McpSessionStatus>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -193,7 +195,11 @@ export function McpSessionProvider({ children }: { children: React.ReactNode }) 
         verified: boolean;
       }> = hasRefreshableSession
         ? getMcpWebSessionStatus(cached.session.mcpSessionId, identity.accessToken)
-            .then((response) => ({ response, verified: true }))
+            .then((response) => {
+              // Only a status check verifies provider health; a fresh session reports it as unknown.
+              lastVerifiedAtRef.current = Date.now();
+              return { response, verified: true };
+            })
             .catch((cause: unknown) => {
               if (identityRef.current.key !== identity.key) {
                 throw cause;
@@ -256,8 +262,11 @@ export function McpSessionProvider({ children }: { children: React.ReactNode }) 
     () => acquireSession(false),
     [acquireSession],
   );
-  const refreshSession = useCallback(
-    () => acquireSession(true),
+  // Callers ask after a chat turn, where a tool may have invalidated a link: always check.
+  const refreshSession = useCallback(() => acquireSession(true), [acquireSession]);
+  // Focus and the timer skip a check made in the last minute.
+  const refreshIfStale = useCallback(
+    () => acquireSession(Date.now() - lastVerifiedAtRef.current >= STATUS_MIN_INTERVAL_MS),
     [acquireSession],
   );
 
@@ -290,11 +299,11 @@ export function McpSessionProvider({ children }: { children: React.ReactNode }) 
     // focus event cannot be lost between a session render and its passive effect.
     const handleFocus = () => {
       if (!cachedRef.current) return;
-      void refreshSession().catch(() => undefined);
+      void refreshIfStale().catch(() => undefined);
     };
     window.addEventListener("focus", handleFocus);
     return () => window.removeEventListener("focus", handleFocus);
-  }, [refreshSession]);
+  }, [refreshIfStale]);
 
   useEffect(() => {
     if (!session) return;
@@ -307,13 +316,13 @@ export function McpSessionProvider({ children }: { children: React.ReactNode }) 
     }, Math.max(0, Math.min(refreshIn, MAX_TIMER_MS)));
     const statusTimer = window.setInterval(() => {
       if (document.hidden) return;
-      void refreshSession().catch(() => undefined);
+      void refreshIfStale().catch(() => undefined);
     }, STATUS_REFRESH_MS);
     return () => {
       window.clearTimeout(expiryTimer);
       window.clearInterval(statusTimer);
     };
-  }, [session, ensureSession, refreshSession]);
+  }, [session, ensureSession, refreshIfStale]);
 
   const libraryConnectedRef = useRef(libraryConnected);
   useEffect(() => {
