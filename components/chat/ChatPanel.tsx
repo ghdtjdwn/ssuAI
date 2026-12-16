@@ -15,6 +15,7 @@ import { followUpSuggestions } from "@/components/chat/followUps";
 import { HitlCard, HitlDoneCard, formatHitlSummary } from "@/components/chat/HitlCard";
 import { MessageBubble, type ChatMessageRole } from "@/components/chat/MessageBubble";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { useConnections } from "@/components/shell/useConnections";
 import { useMcpSession, type McpSession } from "@/contexts/McpSessionContext";
 import { SaintLoginButton } from "@/components/auth/SaintLoginButton";
@@ -25,6 +26,7 @@ import {
   startAgentStream,
   resumeAgentStream,
   readAgentStream,
+  type AgentEvent,
   type InterruptData,
 } from "@/lib/api/agent";
 import {
@@ -74,6 +76,7 @@ function isAbortError(err: unknown): boolean {
 
 const LOGIN_EXPIRED_MESSAGE = "로그인이 만료됐어요. u-SAINT에 다시 로그인한 뒤 이용해 주세요.";
 const UNKNOWN_ACTION_RESULT = "처리 여부를 확인하지 못했어요. 다시 요청하기 전에 해당 서비스에서 결과를 확인해 주세요.";
+const UNSENT_DECISION = "요청이 전달됐는지 확인하지 못했어요. 해당 서비스에서 결과를 확인하고, 처리되지 않았으면 다시 눌러 주세요.";
 const STREAM_CUT_MESSAGE = "답변이 중간에 끊겼어요. 다시 시도해 주세요.";
 
 interface ChatPanelProps {
@@ -123,6 +126,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [pendingInterrupt, setPendingInterrupt] = useState<InterruptData | null>(null);
+  const { toast } = useToast();
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
   const [isResumingHitl, setIsResumingHitl] = useState(false);
 
@@ -206,10 +210,20 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
   }
 
   const consumeStream = useCallback(
-    async (response: Response, streamSession: McpSession | null, resuming = false) => {
+    async (
+      response: Response,
+      streamSession: McpSession | null,
+      resuming = false,
+      onFirstEvent?: (event: AgentEvent) => void,
+    ) => {
       let interrupted = false;
+      let first = true;
       try {
         for await (const event of readAgentStream(response)) {
+          if (first) {
+            first = false;
+            onFirstEvent?.(event);
+          }
           if (event.type === "text") {
             streamingContentRef.current += event.content;
             setStreamingContent(streamingContentRef.current);
@@ -258,6 +272,11 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
     [refreshSession],
   );
 
+  /** True once a 401 (access token expired mid-session) has been fixed by one renewal. */
+  async function renewedAfter401(err: unknown, signal?: AbortSignal) {
+    return !signal?.aborted && err instanceof AgentStreamError && err.status === 401 && (await refresh());
+  }
+
   async function sendMessage(messageText: string, appendUserMsg = true) {
     const trimmed = messageText.trim();
     if (!trimmed || isStreaming) return;
@@ -290,7 +309,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
 
     try {
       // Without a personal-service session the agent still answers in public mode.
-      const activeSession = await ensureSession().catch(() => null);
+      let activeSession = await ensureSession().catch(() => null);
       const activeMcpSessionId = activeSession?.mcpSessionId ?? null;
       const activeLibraryConnected = isProviderUsable(activeSession, "LIBRARY");
       let response: Response;
@@ -320,18 +339,15 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
             accessToken,
             controller.signal,
           );
-        } else if (
-          !controller.signal.aborted &&
-          err instanceof AgentStreamError &&
-          err.status === 401 &&
-          (await refresh())
-        ) {
-          // The access token expired mid-session; one renewed retry before asking to sign in.
+        } else if (await renewedAfter401(err, controller.signal)) {
+          // One renewed retry before asking to sign in. The session lookup above may
+          // have failed on the expired token: ask again so personal services stay connected.
+          activeSession = await ensureSession().catch(() => null);
           response = await startAgentStream(
             trimmed,
             activeThread,
-            activeMcpSessionId,
-            activeLibraryConnected,
+            activeSession?.mcpSessionId ?? null,
+            isProviderUsable(activeSession, "LIBRARY"),
             getAccessToken(),
             controller.signal,
           );
@@ -381,33 +397,62 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
 
   async function handleHitlDecision(approved: boolean) {
     if (!pendingInterrupt || isResumingHitl) return;
-    if (approved) {
-      // Swap the pending card into a persistent "done" card in the thread.
-      const summary = formatHitlSummary(pendingInterrupt.details);
-      setMessages((prev) => [
-        ...prev,
-        { id: safeRandomId(), role: "assistant", content: summary, hitl: "approved" },
-      ]);
-    }
+    const interrupt = pendingInterrupt;
     setIsResumingHitl(true);
     setPendingInterrupt(null);
+    setError(null);
     setIsStreaming(true);
     streamingContentRef.current = "";
     setStreamingContent("");
 
     const actionSession = pendingMcpSessionRef.current;
-    let responseStarted = false;
-    try {
-      const response = await resumeAgentStream(
+    // A decision with no answer at all is offered again. It may still have arrived (a lost
+    // response): ssuMCP claims a pending action once, so a second approval cannot run it twice.
+    const restoreDecision = () => {
+      pendingMcpSessionRef.current = actionSession;
+      setPendingInterrupt(interrupt);
+    };
+    const resume = (token: string | null) =>
+      resumeAgentStream(
         threadId,
         approved,
-        pendingInterrupt.action_id ?? null,
+        interrupt.action_id ?? null,
         actionSession?.mcpSessionId ?? null,
         isProviderUsable(actionSession, "LIBRARY"),
-        accessToken,
+        token,
       );
+    let responseStarted = false;
+    let refusedBusy = false;
+    try {
+      let response: Response;
+      try {
+        response = await resume(accessToken);
+      } catch (err) {
+        if (!(await renewedAfter401(err))) throw err;
+        response = await resume(getAccessToken());
+      }
       responseStarted = true;
-      await consumeStream(response, actionSession, true);
+      await consumeStream(response, actionSession, true, (event) => {
+        // ssuAgent answers SERVICE_BUSY before resuming the graph: the action is still pending.
+        if (event.type === "error" && event.code === "SERVICE_BUSY") {
+          refusedBusy = true;
+          return;
+        }
+        toast(approved ? "success" : "info", approved ? "승인했어요. 요청을 실행할게요." : "요청을 취소했어요.");
+        if (approved) {
+          // Swap the pending card into a persistent "done" card in the thread.
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: safeRandomId(),
+              role: "assistant",
+              content: formatHitlSummary(interrupt.details),
+              hitl: "approved",
+            },
+          ]);
+        }
+      });
+      if (refusedBusy) restoreDecision();
     } catch (err) {
       finalizeAssistantMessage();
       setIsStreaming(false);
@@ -417,10 +462,11 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
         // The action was already handled or its turn ended; nothing is waiting for an answer.
         setError({ message: "이미 처리됐거나 만료된 요청이에요. 결과를 먼저 확인해 주세요.", retryable: false });
       } else {
-        setError({ message: UNKNOWN_ACTION_RESULT, retryable: false });
+        setError({ message: responseStarted ? UNKNOWN_ACTION_RESULT : UNSENT_DECISION, retryable: false });
       }
       if (!responseStarted) {
-        pendingMcpSessionRef.current = null;
+        if (err instanceof AgentStreamError && err.status === 409) pendingMcpSessionRef.current = null;
+        else restoreDecision();
         void refreshSession().catch(() => undefined);
       }
     } finally {

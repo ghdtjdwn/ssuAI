@@ -98,7 +98,7 @@ function isRetryableStatusFailure(cause: unknown) {
 }
 
 export function McpSessionProvider({ children }: { children: React.ReactNode }) {
-  const { accessToken, isAuthenticated, user } = useSaintAuth();
+  const { accessToken, isAuthenticated, user, getAccessToken } = useSaintAuth();
   const {
     isConnected: libraryConnected,
     credentialRevision: libraryCredentialRevision,
@@ -134,7 +134,12 @@ export function McpSessionProvider({ children }: { children: React.ReactNode }) 
 
   const acquireSession = useCallback(async (forceStatus = false): Promise<McpSession | null> => {
     const acquireCurrent = async (): Promise<McpSession | null> => {
-      const identity = identityRef.current;
+      // A renewed token is readable before the identity effect below runs, and a chat
+      // retry right after refresh() asks for its session in between.
+      const identity = {
+        ...identityRef.current,
+        accessToken: identityRef.current.accessToken && (getAccessToken() ?? identityRef.current.accessToken),
+      };
       if (!identity.available) {
         return null;
       }
@@ -205,7 +210,7 @@ export function McpSessionProvider({ children }: { children: React.ReactNode }) 
                 throw cause;
               }
               if (cause instanceof ApiError && [401, 404].includes(cause.httpStatus)) {
-                return createMcpWebSession(identityRef.current.accessToken).then((response) => ({
+                return createMcpWebSession(identity.accessToken).then((response) => ({
                   response,
                   verified: true,
                 }));
@@ -256,7 +261,7 @@ export function McpSessionProvider({ children }: { children: React.ReactNode }) 
     };
 
     return acquireCurrent();
-  }, []);
+  }, [getAccessToken]);
 
   const ensureSession = useCallback(
     () => acquireSession(false),

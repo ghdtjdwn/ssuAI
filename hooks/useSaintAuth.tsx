@@ -41,6 +41,8 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   // Consecutive non-401 refresh failures; drives the backoff retry below.
   const [refreshFailures, setRefreshFailures] = useState(0);
+  // Whether any refresh has had a definite answer (signed in, or 401) since this page opened.
+  const answered = useRef(false);
   const accessTokenRef = useRef<string | null>(null);
   const hasHydrated = useRef(false);
   // Stores the access token TTL returned by the backend so the auto-refresh
@@ -92,6 +94,7 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
         setAccessToken(newAccess);
         setUser(me);
         setRefreshFailures(0);
+        answered.current = true;
         return true;
       } catch (error) {
         if (generation.current !== current) return false;
@@ -103,6 +106,7 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
           setRefreshFailures((count) => count + 1);
           return false;
         }
+        answered.current = true;
         // The session is gone (expired, or another person on this browser): its saved chat
         // must not outlive it. Transient failures keep the history.
         clearPrivateState();
@@ -192,9 +196,13 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
   // Retry a refresh that failed for a transient reason: 30 s, 60 s, then every 120 s.
   useEffect(() => {
     if (refreshFailures === 0) return;
+    // A page opened while the backend restarts (502 for under a minute on each deploy) shows
+    // a signed-in student as signed out until a retry lands, so the first ones come sooner:
+    // 3-5 s (spread out), then doubling.
+    const first = answered.current ? 30_000 : 3_000 + Math.random() * 2_000;
     const timer = setTimeout(
       () => void refresh(),
-      Math.min(30_000 * 2 ** (refreshFailures - 1), 120_000),
+      Math.min(first * 2 ** (refreshFailures - 1), 120_000),
     );
     return () => clearTimeout(timer);
   }, [refreshFailures, refresh]);

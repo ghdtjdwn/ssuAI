@@ -133,6 +133,47 @@ describe("fetchJson", () => {
     await expect(fetchJson("/api/meals/today")).rejects.toBe(networkError);
   });
 
+  it("gives up on a hung read after 20 s with an error the UI shows as a network failure", async () => {
+    const { fetchJson } = await importClient();
+    const { getErrorStateDetails } = await import("@/components/shared/error-state.utils");
+    const timer = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timer.signal);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+          }),
+      ),
+    );
+
+    const request = fetchJson("/api/saint/grades").catch((error: unknown) => error);
+    expect(timeout).toHaveBeenCalledWith(90_000);
+    timeout.mockRestore();
+    timer.abort(new DOMException("signal timed out", "TimeoutError"));
+    const error = await request;
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect(getErrorStateDetails(error)?.code).toBe("NETWORK_ERROR");
+  });
+
+  it("leaves writes and caller-owned signals without the read timeout", async () => {
+    const { fetchJson } = await importClient();
+    const fetchMock = vi.fn(async () => Response.json({ data: null, error: null, traceId: "trace-1" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const callerSignal = new AbortController().signal;
+
+    await fetchJson("/api/library/reservations/confirm", { method: "POST" });
+    await fetchJson("/api/auth/refresh", { method: "post" });
+    await fetchJson("/api/meals/today", { signal: callerSignal });
+
+    const signals = (fetchMock.mock.calls as unknown as Array<[string, RequestInit]>).map(
+      ([, init]) => init.signal,
+    );
+    expect(signals).toEqual([undefined, undefined, callerSignal]);
+  });
+
   it("uses same-origin /api when NEXT_PUBLIC_SSUAI_API_BASE is missing in the browser", async () => {
     const { fetchJson } = await importClient(null);
     const fetchMock = vi.fn().mockResolvedValue(

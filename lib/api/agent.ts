@@ -11,7 +11,7 @@ export type AgentEvent =
   | { type: "handoff"; agent: string; message: string }
   | { type: "tool"; name: string; label?: string }
   | { type: "interrupt"; data: InterruptData }
-  | { type: "error"; message: string }
+  | { type: "error"; message: string; code?: string }
   | { type: "done" };
 
 export interface InterruptData {

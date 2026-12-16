@@ -3,7 +3,6 @@
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/components/ui/toast";
 import type { InterruptData } from "@/lib/api/agent";
 import { cn } from "@/lib/utils";
 
@@ -30,20 +29,9 @@ export function formatHitlSummary(details: Record<string, unknown> | undefined):
 }
 
 export function HitlCard({ interrupt, onApprove, onReject, isProcessing }: HitlCardProps) {
-  const { toast } = useToast();
   const summary = formatHitlSummary(interrupt.details);
   // Structured seat/time parts read best in mono; free-form prose does not.
   const isStructuredSummary = !interrupt.details?.message;
-
-  function handleApprove() {
-    toast("success", "승인했어요. 요청을 실행할게요.");
-    onApprove();
-  }
-
-  function handleReject() {
-    toast("info", "요청을 취소했어요.");
-    onReject();
-  }
 
   return (
     <div className="w-full max-w-[min(26rem,85%)] animate-sheetUp self-start rounded-card border border-warning/30 bg-warning-bg p-4 shadow-e1 lg:animate-fadeUp">
@@ -71,7 +59,7 @@ export function HitlCard({ interrupt, onApprove, onReject, isProcessing }: HitlC
           size="sm"
           variant="secondary"
           disabled={isProcessing}
-          onClick={handleApprove}
+          onClick={onApprove}
           className="gap-1.5 border-transparent bg-success text-white hover:bg-success hover:opacity-90"
         >
           <CheckCircle2 size={15} aria-hidden="true" />
@@ -81,7 +69,7 @@ export function HitlCard({ interrupt, onApprove, onReject, isProcessing }: HitlC
           size="sm"
           variant="secondary"
           disabled={isProcessing}
-          onClick={handleReject}
+          onClick={onReject}
           className="gap-1.5"
         >
           <XCircle size={15} aria-hidden="true" />

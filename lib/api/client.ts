@@ -47,6 +47,13 @@ function isApiResponse(value: unknown): value is ApiResponse<unknown> {
   return hasData && hasError && hasTraceId && (error === null || isApiErrorBody(error));
 }
 
+// A read timeout rejects like fetch's own network failure, so callers and error UI treat it the same.
+function asNetworkFailure(error: unknown): never {
+  throw error instanceof DOMException && error.name === "TimeoutError"
+    ? new TypeError("Failed to fetch", { cause: error })
+    : error;
+}
+
 async function parseEnvelope(response: Response) {
   try {
     const body = (await response.json()) as unknown;
@@ -67,11 +74,17 @@ async function fetchJsonFromBase<T>(path: string, baseUrl: string, init: Request
     headers.set("Content-Type", "application/json");
   }
 
+  const isRead = (init.method ?? "GET").toUpperCase() === "GET";
   const response = await fetch(`${baseUrl}${path}`, {
     ...init,
     headers,
-  });
-  const envelope = await parseEnvelope(response);
+    // A hung backend must not leave cards loading forever. 90 s: a u-SAINT read can
+    // wait 10 s for a slot and then run for close to a minute.
+    // Not for writes (login, token refresh, reservation): aborting one in flight does
+    // not undo it, it only loses its result.
+    signal: init.signal ?? (isRead ? AbortSignal.timeout(90_000) : undefined),
+  }).catch(asNetworkFailure);
+  const envelope = await parseEnvelope(response).catch(asNetworkFailure);
 
   if (!response.ok) {
     if (envelope?.error) {

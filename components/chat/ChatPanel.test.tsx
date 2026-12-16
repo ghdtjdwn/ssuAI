@@ -330,6 +330,43 @@ describe("ChatPanel", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("asks for the MCP session again after renewing the token, before the retry", async () => {
+    let renewed = false;
+    setAuthState({
+      accessToken: "expired-token",
+      isAuthenticated: true,
+      user: { enrollmentStatus: "재학", major: "컴퓨터학부", name: "홍길동", studentId: "20231234" },
+      refresh: vi.fn(async () => {
+        renewed = true;
+        return true;
+      }),
+      // Like the real hook: the renewed token is readable before any re-render.
+      getAccessToken: vi.fn(() => (renewed ? "renewed-token" : "expired-token")),
+    });
+    // The expired token cannot open a session; the renewed one can.
+    vi.mocked(createMcpWebSession).mockImplementation(async (token) => {
+      if (token !== "renewed-token") throw new ApiError("UNAUTHORIZED", "expired", "", 401);
+      return { expiresAt: "2099-06-30T01:00:00Z", linkedProviders: ["SAINT"], mcpSessionId: "saint-session" };
+    });
+    vi.mocked(startAgentStream)
+      .mockRejectedValueOnce(new AgentStreamError("/agent/stream", 401))
+      .mockResolvedValueOnce({} as Response);
+    vi.mocked(readAgentStream).mockImplementation(async function* () {
+      yield { type: "text", content: "안녕하세요" } as never;
+      yield { type: "done" } as never;
+    });
+
+    renderChat();
+    const input = await screen.findByPlaceholderText("메시지를 입력하세요");
+    fireEvent.change(input, { target: { value: "내 시간표 알려줘" } });
+    fireEvent.submit(input.closest("form")!);
+
+    expect(await screen.findByText("안녕하세요")).toBeInTheDocument();
+    expect(vi.mocked(startAgentStream).mock.calls[0][2]).toBeNull();
+    expect(vi.mocked(startAgentStream).mock.calls[1][2]).toBe("saint-session");
+    expect(vi.mocked(startAgentStream).mock.calls[1][4]).toBe("renewed-token");
+  });
+
   it("keeps an existing anonymous thread on first mount", () => {
     localStorage.setItem(THREAD_ID_KEY, "anonymous-thread");
     setAuthState({
@@ -1087,9 +1124,13 @@ describe("ChatPanel", () => {
       expect(screen.queryByRole("button", { name: "다시 시도" })).not.toBeInTheDocument();
     });
 
-    it.each(["early close", "network failure", "empty completion"])(
+    it.each([
+      ["early close", "처리 여부"],
+      ["network failure", "전달됐는지 확인하지 못했어요"],
+      ["empty completion", "처리 여부"],
+    ])(
       "never replays the original request after an uncertain approval: %s",
-      async (failure) => {
+      async (failure, message) => {
         setAuthedUser();
         vi.mocked(resumeAgentStream).mockResolvedValue({} as Response);
         if (failure === "network failure") {
@@ -1106,12 +1147,137 @@ describe("ChatPanel", () => {
         await screen.findByText("개인 서비스 3/3 연결 · 상태 미확인");
         submit("자리 예약해줘");
         fireEvent.click(await screen.findByRole("button", { name: "승인" }));
-        expect(await screen.findByRole("alert")).toHaveTextContent("처리 여부");
+        expect(await screen.findByRole("alert")).toHaveTextContent(message);
         expect(screen.queryByRole("button", { name: "다시 시도" })).not.toBeInTheDocument();
         expect(resumeAgentStream).toHaveBeenCalledTimes(1);
         expect(startAgentStream).toHaveBeenCalledTimes(1);
       },
     );
+
+    describe("approval outcome", () => {
+      const interrupt = {
+        type: "interrupt",
+        data: { type: "approval", action_id: 7, details: { message: "도서관 3층 12번 좌석 예약" } },
+      };
+
+      function mockResumeStreams(...resumed: Array<Array<Record<string, unknown>>>) {
+        let read = vi.mocked(readAgentStream).mockImplementationOnce(async function* () {
+          yield interrupt as never;
+        });
+        for (const events of resumed) {
+          read = read.mockImplementationOnce(async function* () {
+            for (const event of events) yield event as never;
+          });
+        }
+      }
+
+      async function approve() {
+        renderChat();
+        await screen.findByText("개인 서비스 3/3 연결 · 상태 미확인");
+        submit("자리 예약해줘");
+        fireEvent.click(await screen.findByRole("button", { name: "승인" }));
+      }
+
+      const savedHistory = () => localStorage.getItem("ssuagent_messages") ?? "";
+
+      it("shows and saves the done card once the resumed action answers", async () => {
+        setAuthedUser();
+        vi.mocked(resumeAgentStream).mockResolvedValue({} as Response);
+        mockResumeStreams([{ type: "text", content: "예약했어요." }, { type: "done" }]);
+
+        await approve();
+
+        expect(await screen.findByText("예약했어요.")).toBeInTheDocument();
+        expect(screen.getByText("승인 완료")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "승인" })).not.toBeInTheDocument();
+        await waitFor(() => expect(savedHistory()).toContain('"hitl":"approved"'));
+      });
+
+      it("puts the approval back when the agent is busy before resuming", async () => {
+        setAuthedUser();
+        vi.mocked(resumeAgentStream).mockResolvedValue({} as Response);
+        mockResumeStreams(
+          [
+            { type: "error", code: "SERVICE_BUSY", message: "지금 AI 요청이 많아 잠시 처리가 어려워요." },
+            { type: "done" },
+          ],
+          [{ type: "text", content: "예약했어요." }, { type: "done" }],
+        );
+
+        await approve();
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("지금 AI 요청이 많아");
+        const approveAgain = await screen.findByRole("button", { name: "승인" });
+        expect(screen.queryByText("승인 완료")).not.toBeInTheDocument();
+        expect(savedHistory()).not.toContain('"hitl"');
+
+        fireEvent.click(approveAgain);
+        expect(await screen.findByText("승인 완료")).toBeInTheDocument();
+        expect(resumeAgentStream).toHaveBeenCalledTimes(2);
+        expect(vi.mocked(resumeAgentStream).mock.calls[1]).toEqual(vi.mocked(resumeAgentStream).mock.calls[0]);
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      });
+
+      it("renews an expired token once and resumes the approval", async () => {
+        setAuthedUser();
+        authState.refresh = vi.fn().mockResolvedValue(true);
+        authState.getAccessToken = vi.fn(() => "renewed-token");
+        vi.mocked(resumeAgentStream)
+          .mockRejectedValueOnce(new AgentStreamError("/agent/resume", 401))
+          .mockResolvedValueOnce({} as Response);
+        mockResumeStreams([{ type: "text", content: "예약했어요." }, { type: "done" }]);
+
+        await approve();
+
+        expect(await screen.findByText("승인 완료")).toBeInTheDocument();
+        expect(authState.refresh).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(resumeAgentStream).mock.calls[1][5]).toBe("renewed-token");
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      });
+
+      it("puts the approval back when the resume request fails before reaching the agent", async () => {
+        setAuthedUser();
+        vi.mocked(resumeAgentStream).mockRejectedValue(new AgentStreamError("/agent/resume", 502));
+        mockResumeStreams();
+
+        await approve();
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("전달됐는지 확인하지 못했어요");
+        expect(await screen.findByRole("button", { name: "승인" })).toBeEnabled();
+        expect(screen.queryByText("승인 완료")).not.toBeInTheDocument();
+        expect(screen.queryByText("승인했어요. 요청을 실행할게요.")).not.toBeInTheDocument();
+      });
+
+      it("does not say a rejection was taken while the agent is busy", async () => {
+        setAuthedUser();
+        vi.mocked(resumeAgentStream).mockResolvedValue({} as Response);
+        mockResumeStreams(
+          [{ type: "error", code: "SERVICE_BUSY", message: "지금 AI 요청이 많아 잠시 처리가 어려워요." }, { type: "done" }],
+          [{ type: "text", content: "취소했어요." }, { type: "done" }],
+        );
+        renderChat();
+        await screen.findByText("개인 서비스 3/3 연결 · 상태 미확인");
+        submit("자리 예약해줘");
+        fireEvent.click(await screen.findByRole("button", { name: "취소" }));
+
+        const rejectAgain = await screen.findByRole("button", { name: "취소" });
+        expect(screen.queryByText("요청을 취소했어요.")).not.toBeInTheDocument();
+
+        fireEvent.click(rejectAgain);
+        expect(await screen.findByText("요청을 취소했어요.")).toBeInTheDocument();
+      });
+
+      it("does not offer the approval again once the resumed stream broke", async () => {
+        setAuthedUser();
+        vi.mocked(resumeAgentStream).mockResolvedValue({} as Response);
+        mockResumeStreams([{ type: "tool", name: "confirm_action", label: "좌석 예약" }]);
+
+        await approve();
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("처리 여부");
+        expect(screen.queryByRole("button", { name: "승인" })).not.toBeInTheDocument();
+      });
+    });
 
     it("allows retry when a completed stream had no visible answer", async () => {
       setAuthedUser();

@@ -45,6 +45,7 @@ describe("McpSessionProvider library flag", () => {
       accessToken: "jwt",
       isAuthenticated: true,
       user: { studentId: "20260001" },
+      getAccessToken: () => "jwt",
     } as SaintAuthState);
   });
 
@@ -71,6 +72,7 @@ describe("McpSessionProvider status refresh", () => {
       accessToken: "jwt",
       isAuthenticated: true,
       user: { studentId: "20260001" },
+      getAccessToken: () => "jwt",
     } as SaintAuthState);
   });
 

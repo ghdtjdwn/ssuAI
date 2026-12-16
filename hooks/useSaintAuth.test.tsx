@@ -401,8 +401,11 @@ describe("transient refresh failures", () => {
     expect(screen.getByTestId("auth").textContent).toBe("false");
     expect(screen.getByTestId("loading").textContent).toBe("false");
 
+    // Before any definite answer the retry comes within 3-5 s, not after 30 s.
     vi.mocked(refreshAccessToken).mockResolvedValueOnce({ accessToken: "token-1", accessTtlSeconds: 900 });
-    await act(async () => vi.advanceTimersByTimeAsync(30_000).then(() => undefined));
+    await act(async () => vi.advanceTimersByTimeAsync(2_999).then(() => undefined));
+    expect(refreshAccessToken).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(2_001).then(() => undefined));
     expect(screen.getByTestId("auth").textContent).toBe("true");
   });
 
