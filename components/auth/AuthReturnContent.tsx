@@ -14,6 +14,7 @@ const ERROR_MESSAGES: Record<string, string> = {
     "유세인트 포털이 응답하지 않아요. 잠시 후 다시 시도해 주세요.",
   lms_auth_failed: "LMS 로그인에 실패했어요. 다시 시도해 주세요.",
   lms_unknown: "LMS 로그인 처리 중 알 수 없는 오류가 발생했어요. 다시 시도해 주세요.",
+  login_restart: "로그인을 처음부터 다시 시작해 주세요.",
   unknown: "알 수 없는 오류가 발생했어요. 다시 시도해 주세요.",
 };
 

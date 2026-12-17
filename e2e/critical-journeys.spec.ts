@@ -241,6 +241,60 @@ test("일회용 코드 교환 후 한 번만 로그인하고 연결 해제 시 �
   ]);
 });
 
+test("유세인트 로그인은 이 브라우저만 아는 값으로 시작하고 그 값으로 끝낸다", async ({ page, context }) => {
+  await isolateFromLiveServices(page);
+  const started: string[] = [];
+  let exchangeBody: { code?: string; nonce?: string } = {};
+  await page.route("**/api/auth/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === "/api/auth/saint/sso-init") {
+      started.push(url.search);
+      // Stands in for the SmartID round trip.
+      await route.fulfill({ contentType: "text/html", body: "<title>school</title>" });
+      return;
+    }
+    if (url.pathname === "/api/auth/exchange") exchangeBody = request.postDataJSON();
+    const data = url.pathname === "/api/auth/me"
+      ? { studentId: "demo", name: "테스트", major: null, enrollmentStatus: null }
+      : { accessToken: "fixture", accessTtlSeconds: 900 };
+    await route.fulfill({ json: { data, error: null, traceId: "fixture" } });
+  });
+  const sha256 = (value: string) => page.evaluate(async (text) => {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return btoa(String.fromCharCode(...new Uint8Array(digest)))
+      .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }, value);
+  const nonceCookie = async () =>
+    (await context.cookies()).find((c) => c.name === "ssuai_login_nonce");
+
+  await page.goto("/auth/login");
+  await page.getByRole("link", { name: "유세인트로 로그인" }).click();
+  await expect(page).toHaveTitle("school");
+  const state = new URLSearchParams(started[0]).get("state")!;
+  expect(state).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  const nonce = (await nonceCookie())!.value;
+  await page.goto("/auth/login");
+  expect(await sha256(nonce)).toBe(state);
+
+  // Sent back by the backend because the link was followed before the script ran.
+  await page.goto("/auth/login?restart=1");
+  await expect(page).toHaveTitle("school");
+  expect(started).toHaveLength(2);
+  // Back from the school page lands on the plain login page, which does not start again.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/auth\/login$/);
+  await expect(page.getByRole("link", { name: "유세인트로 로그인" })).toBeVisible();
+  expect(started).toHaveLength(2);
+  expect(new URLSearchParams(started[1]).get("state")).not.toBe(state);
+  const secondNonce = (await nonceCookie())!.value;
+
+  await page.goto("/auth/return?code=fixture");
+  await expect(page).toHaveURL(/\/$/);
+  expect(exchangeBody).toEqual({ code: "fixture", nonce: secondNonce });
+  expect(await nonceCookie()).toBeUndefined();
+});
+
 async function mockAcademicLogin(page: Page) {
   await isolateFromLiveServices(page);
   await page.route("**/api/auth/**", async (route) => {

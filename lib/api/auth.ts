@@ -19,6 +19,10 @@ export async function refreshAccessToken(): Promise<RefreshResponse> {
   });
 }
 
+export const SAINT_SSO_INIT_URL = "/api/auth/saint/sso-init";
+// Holds the login nonce for one SSO round trip; see saintSsoInitUrl.
+const LOGIN_NONCE_COOKIE = "ssuai_login_nonce";
+
 /**
  * Exchange the one-time SSO authorization code (from the backend's
  * `/auth/return?code=...` redirect) for the `ssuai_refresh` cookie via a
@@ -28,12 +32,36 @@ export async function refreshAccessToken(): Promise<RefreshResponse> {
  * call with the same code fails with 401.
  */
 export async function exchangeAuthCode(code: string): Promise<RefreshResponse> {
+  const nonce = document.cookie.match(new RegExp(`(?:^|; )${LOGIN_NONCE_COOKIE}=([^;]+)`))?.[1];
+  // Single use, like the code.
+  document.cookie = `${LOGIN_NONCE_COOKIE}=; Path=/auth/return; Max-Age=0`;
   return fetchJson<RefreshResponse>("/api/auth/exchange", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({ code, nonce }),
   });
+}
+
+function base64Url(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+/**
+ * Starts a u-SAINT login only this browser can finish. A random nonce stays here in a cookie;
+ * its SHA-256 travels through SmartID as `state`, and the backend hands the session only to an
+ * exchange that presents the nonce. Without it, a link carrying someone else's finished SmartID
+ * login would sign this browser in to their account.
+ */
+export async function saintSsoInitUrl(): Promise<string> {
+  const nonce = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nonce));
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${LOGIN_NONCE_COOKIE}=${nonce}; Path=/auth/return; Max-Age=900; SameSite=Lax${secure}`;
+  return `${SAINT_SSO_INIT_URL}?state=${base64Url(new Uint8Array(digest))}`;
 }
 
 export async function fetchMe(accessToken: string): Promise<AuthMe> {

@@ -1,6 +1,7 @@
 import { Bot, LogIn } from "lucide-react";
 import Link from "next/link";
 
+import { SaintSsoLink } from "@/components/auth/SaintSsoLink";
 import { Button } from "@/components/ui/button";
 
 // Prevent Vercel edge caching so the post-SSO return always renders with the
@@ -15,9 +16,10 @@ export const metadata = {
 export default async function AuthLoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ provider?: string | string[] }>;
+  searchParams: Promise<{ provider?: string | string[]; restart?: string | string[] }>;
 }) {
-  const isLms = (await searchParams).provider === "lms";
+  const { provider, restart } = await searchParams;
+  const isLms = provider === "lms";
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-12 sm:px-6">
       <div className="w-full max-w-md animate-fadeUp rounded-card border border-hairline bg-surface p-8 shadow-e2">
@@ -48,12 +50,16 @@ export default async function AuthLoginPage({
             개인정보 처리방침 보기
           </Link>
         </p>
-        <Button asChild className="mt-5 w-full">
-          <a href={isLms ? "/api/auth/lms/sso-init" : "/api/auth/saint/sso-init"}>
-            <LogIn className="h-4 w-4" aria-hidden />
-            {isLms ? "LMS로 로그인" : "유세인트로 로그인"}
-          </a>
-        </Button>
+        {isLms ? (
+          <Button asChild className="mt-5 w-full">
+            <a href="/api/auth/lms/sso-init">
+              <LogIn className="h-4 w-4" aria-hidden />
+              LMS로 로그인
+            </a>
+          </Button>
+        ) : (
+          <SaintSsoLink autoStart={restart === "1"} />
+        )}
 
         <p className="mt-5 border-t border-hairline pt-4 text-xs leading-relaxed text-subtle">
           로그인하지 않아도{" "}

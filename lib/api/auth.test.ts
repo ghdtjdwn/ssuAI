@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { exchangeAuthCode } from "./auth";
+import { exchangeAuthCode, saintSsoInitUrl } from "./auth";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -51,5 +51,29 @@ describe("exchangeAuthCode", () => {
       code: "UNAUTHORIZED",
       httpStatus: 401,
     });
+  });
+});
+
+describe("saintSsoInitUrl", () => {
+  it("keeps a nonce in a cookie, sends only its SHA-256, and the exchange presents the nonce once", async () => {
+    // The cookie is scoped to the page that redeems it.
+    window.history.pushState({}, "", "/auth/return");
+    const url = await saintSsoInitUrl();
+    const nonce = document.cookie.match(/ssuai_login_nonce=([^;]+)/)![1];
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nonce));
+
+    expect(nonce).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(url).toBe(
+      "/api/auth/saint/sso-init?state=" + Buffer.from(digest).toString("base64url"),
+    );
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      Response.json({ data: { accessToken: "a", accessTtlSeconds: 900 }, error: null, traceId: "t" }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await exchangeAuthCode("one-time-code");
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ code: "one-time-code", nonce });
+    expect(document.cookie).not.toContain("ssuai_login_nonce");
   });
 });
