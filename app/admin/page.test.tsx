@@ -104,7 +104,7 @@ describe("AdminDashboardPage", () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
     const { rerender } = render(<AdminDashboardPage />);
 
-    expect(await screen.findByText("API 호출 실패: HTTP 401")).toBeInTheDocument();
+    expect(await screen.findByText("페이지를 찾을 수 없어요")).toBeInTheDocument();
 
     fetchMock.mockResolvedValueOnce(resilienceResponse());
     mockUseSaintAuth.mockReturnValue(authState({ accessToken: "refreshed-access-token" }));
@@ -112,7 +112,7 @@ describe("AdminDashboardPage", () => {
 
     expect(await screen.findByText("pyxis-read")).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.queryByText("API 호출 실패: HTTP 401")).not.toBeInTheDocument();
+      expect(screen.queryByText("페이지를 찾을 수 없어요")).not.toBeInTheDocument();
     });
   });
 
@@ -133,9 +133,7 @@ describe("AdminDashboardPage", () => {
       poll?.();
     });
 
-    expect(
-      await screen.findByText("이 대시보드는 관리자 전용입니다. 접근 권한이 없습니다."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("페이지를 찾을 수 없어요")).toBeInTheDocument();
     expect(screen.queryByText("pyxis-read")).not.toBeInTheDocument();
     unmount();
   });
@@ -176,7 +174,17 @@ describe("AdminDashboardPage", () => {
 
     render(<AdminDashboardPage />);
 
-    expect(screen.getByText("이 페이지는 로그인이 필요합니다.")).toBeInTheDocument();
+    expect(screen.getByText("페이지를 찾을 수 없어요")).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows a signed-in non-admin the not-found page, not the dashboard", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 403 }));
+
+    render(<AdminDashboardPage />);
+
+    expect(screen.queryByText("ssuAI 어드민 대시보드")).not.toBeInTheDocument();
+    expect(await screen.findByText("페이지를 찾을 수 없어요")).toBeInTheDocument();
+    expect(screen.queryByText("ssuAI 어드민 대시보드")).not.toBeInTheDocument();
   });
 });

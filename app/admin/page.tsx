@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { SAINT_LOGIN_URL } from "@/lib/api/auth";
+import NotFound from "@/app/not-found";
 import { useSaintAuth } from "@/hooks/useSaintAuth";
 
 interface CircuitBreakerInfo {
@@ -68,9 +68,8 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
   const requestGenerationRef = useRef(0);
-  // Admin is owner-only on the backend (ssuai.admin.student-ids → 403). The page
-  // requires a login before it even calls the API; a logged-in non-owner still
-  // gets a 403 from the backend, surfaced as an access-denied message below.
+  // Admin is owner-only on the backend (ssuai.admin.student-ids → 403), the only admin check
+  // there is. Visitors and non-owners see the ordinary not-found page, never the dashboard.
   const { accessToken, isAuthenticated, isLoading: authLoading } = useSaintAuth();
 
   useEffect(() => {
@@ -167,27 +166,15 @@ export default function AdminDashboardPage() {
       });
   }
 
-  if (authLoading) {
+  if (!authLoading && (!isAuthenticated || (!data && /^HTTP 40[13]$/.test(error ?? "")))) {
+    return <NotFound />;
+  }
+
+  // Until the backend has said yes, show nothing that belongs to the dashboard.
+  if (authLoading || (!data && !error)) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 p-8 flex items-center justify-center">
         <p className="text-slate-400 text-sm">인증 확인 중…</p>
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 p-8 flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <h1 className="text-xl font-bold text-slate-100">관리자 대시보드</h1>
-          <p className="text-slate-400 text-sm">이 페이지는 로그인이 필요합니다.</p>
-          <a
-            href={SAINT_LOGIN_URL}
-            className="inline-block px-4 py-2 text-sm font-semibold bg-teal-600 hover:bg-teal-500 text-white rounded-lg transition"
-          >
-            u-SAINT 로그인
-          </a>
-        </div>
       </div>
     );
   }
@@ -230,9 +217,7 @@ export default function AdminDashboardPage() {
 
           {error && (
             <div className="mb-4 p-4 bg-red-950/50 border border-red-800 rounded-lg text-red-400 text-sm">
-              {error.includes("403")
-                ? "이 대시보드는 관리자 전용입니다. 접근 권한이 없습니다."
-                : `API 호출 실패: ${error}`}
+              {`API 호출 실패: ${error}`}
             </div>
           )}
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowDown, Bot, CheckCircle2, Loader2, RotateCcw, Send, Sparkles, Square, SquarePen } from "lucide-react";
+import Link from "next/link";
 import {
   FormEvent,
   KeyboardEvent,
@@ -21,6 +22,7 @@ import { useConnections } from "@/components/shell/useConnections";
 import { useMcpSession, type McpSession } from "@/contexts/McpSessionContext";
 import { SaintLoginButton } from "@/components/auth/SaintLoginButton";
 import { useSaintAuth } from "@/hooks/useSaintAuth";
+import { SAINT_LOGIN_URL } from "@/lib/api/auth";
 import {
   AgentStreamError,
   deleteAgentThread,
@@ -80,6 +82,8 @@ const LOGIN_EXPIRED_MESSAGE = "로그인이 만료됐어요. u-SAINT에 다시 �
 const UNKNOWN_ACTION_RESULT = "처리 여부를 확인하지 못했어요. 다시 요청하기 전에 해당 서비스에서 결과를 확인해 주세요.";
 const UNSENT_DECISION = "요청이 전달됐는지 확인하지 못했어요. 해당 서비스에서 결과를 확인하고, 처리되지 않았으면 다시 눌러 주세요.";
 const STREAM_CUT_MESSAGE = "답변이 중간에 끊겼어요. 다시 시도해 주세요.";
+// Same wording as ErrorState's NETWORK_ERROR; the browser's own text ("Failed to fetch") is English.
+const NETWORK_ERROR_MESSAGE = "서버에 연결하지 못했어요. 인터넷 연결을 확인하고 잠시 후 다시 시도해주세요.";
 
 interface ChatPanelProps {
   /** "page" fills the /chat route; "widget" sits in the floating window, which shows its own title. */
@@ -102,7 +106,7 @@ export function ChatPanel(props: ChatPanelProps = {}) {
 }
 
 function ChatSession({ variant = "page" }: ChatPanelProps) {
-  const { accessToken, isAuthenticated, user, refresh, getAccessToken } = useSaintAuth();
+  const { accessToken, isAuthenticated, isLoading, user, refresh, getAccessToken } = useSaintAuth();
   const owner = isAuthenticated ? (user?.studentId ?? null) : null;
   const {
     session: mcpSession,
@@ -244,7 +248,8 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
           } else if (event.type === "error") {
             finalizeAssistantMessage();
             setIsStreaming(false);
-            setError({ message: event.message, retryable: !resuming });
+            // A daily usage cap resets at midnight KST (the message says so); retrying now cannot succeed.
+            setError({ message: event.message, retryable: !resuming && event.code !== "USAGE_LIMIT" });
             return;
           } else if (event.type === "done") {
             if (!streamingContentRef.current.trim()) {
@@ -283,6 +288,11 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
   async function sendMessage(messageText: string, appendUserMsg = true) {
     const trimmed = messageText.trim();
     if (!trimmed || isStreaming) return;
+    // The chat is for signed-in students only; a visitor goes to the sign-in notice instead of a 401.
+    if (!isAuthenticated) {
+      window.location.assign(SAINT_LOGIN_URL);
+      return;
+    }
 
     setError(null);
     setPendingInterrupt(null);
@@ -367,7 +377,10 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
       } else if (err instanceof AgentStreamError && err.status === 401) {
         setError({ message: LOGIN_EXPIRED_MESSAGE, retryable: false });
       } else {
-        setError({ message: err instanceof Error ? err.message : "에이전트 연결에 실패했습니다.", retryable: true });
+        setError({
+          message: err instanceof AgentStreamError ? err.message : NETWORK_ERROR_MESSAGE,
+          retryable: true,
+        });
       }
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
@@ -530,7 +543,9 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
                 : hasUnverifiedProvider
                   ? `개인 서비스 ${connections.count}/3 연결 · 상태 미확인`
                   : `개인 서비스 ${connections.count}/3 연결`
-            : "공개 도구 모드";
+            : isAuthenticated
+              ? "공개 도구 모드"
+              : "로그인 필요";
   const connectionTone =
     mcpStatus === "error"
       ? "bg-danger"
@@ -626,7 +641,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
                     key={prompt}
                     type="button"
                     onClick={() => void sendMessage(prompt)}
-                    disabled={isStreaming}
+                    disabled={isStreaming || isLoading}
                     className="press rounded-pill border border-border bg-surface px-4 py-2 text-[12.5px] font-semibold text-muted-foreground shadow-e1 hover:bg-muted hover:text-foreground"
                   >
                     {prompt}
@@ -752,7 +767,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
       ) : null}
 
       {/* Composer */}
-      <form onSubmit={handleSubmit} className="shrink-0 pt-1">
+      <form onSubmit={handleSubmit} className="peer shrink-0 pt-1">
         <div className="flex items-end gap-2 rounded-pill border border-border bg-surface py-1.5 pl-5 pr-1.5 shadow-e1 transition-shadow focus-within:shadow-e2">
           <textarea
             ref={inputRef}
@@ -806,6 +821,14 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
           )}
         </div>
       </form>
+      {/* Hidden on phones while typing so the open keyboard keeps the thread visible. */}
+      <p className="shrink-0 pt-1.5 text-center text-[11px] leading-4 text-subtle max-lg:peer-focus-within:hidden">
+        숭실대 공식 서비스가 아닌 학생 개인 프로젝트예요. 대화는 보관되고 미국 Anthropic의 AI가 처리해요. 답이
+        틀릴 수 있으니 학교 시스템에서 확인해 주세요.{" "}
+        <Link href="/privacy" className="underline underline-offset-2 hover:text-muted-foreground">
+          개인정보 처리방침
+        </Link>
+      </p>
     </section>
   );
 }

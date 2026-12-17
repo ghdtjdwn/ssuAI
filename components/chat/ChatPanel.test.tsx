@@ -223,7 +223,7 @@ describe("ChatPanel", () => {
     });
     expect(localStorage.getItem(THREAD_ID_KEY)).toBeTruthy();
     await waitFor(() => {
-      expect(screen.getByText("공개 도구 모드")).toBeInTheDocument();
+      expect(screen.getByText("로그인 필요")).toBeInTheDocument();
     });
   });
 
@@ -365,6 +365,32 @@ describe("ChatPanel", () => {
     expect(vi.mocked(startAgentStream).mock.calls[0][2]).toBeNull();
     expect(vi.mocked(startAgentStream).mock.calls[1][2]).toBe("saint-session");
     expect(vi.mocked(startAgentStream).mock.calls[1][4]).toBe("renewed-token");
+  });
+
+  it("sends a signed-out visitor who taps a suggested question to sign in, not to the agent", () => {
+    const originalLocation = window.location;
+    const assign = vi.fn();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      writable: true,
+      value: { assign } as unknown as Location,
+    });
+    try {
+      renderChat();
+      expect(screen.getByText("로그인 필요")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "오늘 학식 뭐야?" }));
+
+      expect(assign).toHaveBeenCalledWith("/auth/login");
+      expect(startAgentStream).not.toHaveBeenCalled();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        writable: true,
+        value: originalLocation,
+      });
+    }
   });
 
   it("keeps an existing anonymous thread on first mount", () => {
@@ -781,7 +807,7 @@ describe("ChatPanel", () => {
 
       setAuthState({ accessToken: null, isAuthenticated: false, user: null });
       rerender(<ChatPanel />);
-      expect(await screen.findByText("공개 도구 모드")).toBeInTheDocument();
+      expect(await screen.findByText("로그인 필요")).toBeInTheDocument();
 
       firstStatus.resolve(initialSession);
       await firstStatus.promise;
@@ -887,7 +913,7 @@ describe("ChatPanel", () => {
     it("does not mint an MCP session without SAINT or library identity", () => {
       renderChat();
 
-      expect(screen.getByText("공개 도구 모드")).toBeInTheDocument();
+      expect(screen.getByText("로그인 필요")).toBeInTheDocument();
       expect(createMcpWebSession).not.toHaveBeenCalled();
     });
 
@@ -1404,6 +1430,39 @@ describe("ChatPanel", () => {
 
       expect(await screen.findByRole("alert")).toHaveTextContent("답변이 중간에 끊겼어요. 다시 시도해 주세요.");
       expect(screen.getByText("부분 응답")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "다시 시도" })).toBeInTheDocument();
+    });
+
+    it("offers no retry when the daily usage cap is reached", async () => {
+      setAuthedUser();
+      await mockStream([
+        {
+          type: "error",
+          code: "USAGE_LIMIT",
+          scope: "user",
+          message: "오늘 사용할 수 있는 AI 대화량을 모두 사용했어요. 내일 0시(한국 시간)에 다시 이용할 수 있어요.",
+        },
+      ]);
+
+      renderChat();
+      await screen.findByText("개인 서비스 3/3 연결 · 상태 미확인");
+      submit("뭔가 물어봄");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("내일 0시(한국 시간)");
+      expect(screen.queryByRole("button", { name: "다시 시도" })).not.toBeInTheDocument();
+    });
+
+    it("explains a network failure in Korean instead of the browser's English text", async () => {
+      setAuthedUser();
+      vi.mocked(startAgentStream).mockRejectedValue(new TypeError("Failed to fetch"));
+
+      renderChat();
+      await screen.findByText("개인 서비스 3/3 연결 · 상태 미확인");
+      submit("뭔가 물어봄");
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("서버에 연결하지 못했어요. 인터넷 연결을 확인하고 잠시 후 다시 시도해주세요.");
+      expect(alert).not.toHaveTextContent("Failed to fetch");
       expect(screen.getByRole("button", { name: "다시 시도" })).toBeInTheDocument();
     });
   });
