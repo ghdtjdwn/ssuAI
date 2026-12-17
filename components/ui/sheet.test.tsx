@@ -48,4 +48,32 @@ describe("Sheet", () => {
 
     expect(document.body.style.overflow).toBe("clip");
   });
+
+  it("moves focus in, makes the app shell inert, and restores focus to the opener", () => {
+    const onClose = vi.fn();
+    function Harness({ open }: { open: boolean }) {
+      return (
+        <>
+          <main data-app-shell-region data-testid="shell">
+            <button>열기</button>
+          </main>
+          <Sheet open={open} onClose={onClose} title="서비스 연결">
+            내용
+          </Sheet>
+        </>
+      );
+    }
+    const { rerender } = render(<Harness open={false} />);
+    const opener = screen.getByRole("button", { name: "열기" });
+    opener.focus();
+
+    rerender(<Harness open />);
+    expect(screen.getByRole("button", { name: "닫기" })).toHaveFocus();
+    expect(screen.getByTestId("shell")).toHaveAttribute("inert");
+    expect(screen.getByRole("dialog")).not.toHaveAttribute("inert");
+
+    rerender(<Harness open={false} />);
+    expect(screen.getByTestId("shell")).not.toHaveAttribute("inert");
+    expect(opener).toHaveFocus();
+  });
 });

@@ -81,7 +81,7 @@ export function NoticesCard() {
                 aria-pressed={active}
                 onClick={() => setCategory(item.value)}
                 className={cn(
-                  "press h-7 rounded-pill border px-3 text-[11.5px] font-semibold transition-colors",
+                  "press min-h-10 rounded-pill border px-3.5 text-[11.5px] font-semibold transition-colors",
                   active
                     ? "border-transparent bg-primary text-primary-foreground shadow-e1"
                     : "border-border bg-surface text-muted-foreground hover:text-foreground",

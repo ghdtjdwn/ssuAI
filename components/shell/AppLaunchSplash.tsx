@@ -46,7 +46,8 @@ export function AppLaunchSplash() {
 
     const timeout = window.setTimeout(
       () => setPhase("leaving"),
-      isLoading ? MAX_VISIBLE_MS : 0,
+      // The CSS failsafe hides the splash 5 s after first paint; never hold the page inert past it.
+      isLoading ? Math.min(MAX_VISIBLE_MS, Math.max(0, 5_000 - performance.now())) : 0,
     );
     return () => window.clearTimeout(timeout);
   }, [isLoading, phase]);

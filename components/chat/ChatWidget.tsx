@@ -11,6 +11,8 @@ import {
 } from "react";
 
 import { ChatPanel } from "@/components/chat/ChatPanel";
+import { Portal } from "@/components/ui/portal";
+import { useModalFocus } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
 const LAYOUT_KEY = "ssuai_chat_widget";
@@ -148,6 +150,7 @@ export function ChatWidget() {
   const layoutRef = useRef(layout);
   const launcherDragged = useRef(false);
   const launcherRef = useRef<HTMLButtonElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const update = useCallback((next: Layout) => {
     layoutRef.current = next;
@@ -172,6 +175,9 @@ export function ChatWidget() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, close]);
+
+  // The phone sheet is modal; the launcher unmounts while it is open, so focus returns to its remount.
+  useModalFocus(open && !isDesktop, closeButtonRef, launcherRef);
 
   // Phones may drag the launcher higher; it never goes below the tab bar.
   const launcherBottomPx = hasTabBar
@@ -260,92 +266,97 @@ export function ChatWidget() {
 
   return (
     <>
-      {!isDesktop && open ? (
-        <div
-          aria-hidden="true"
-          onClick={close}
-          className="fixed inset-0 z-40 animate-fadeIn bg-black/30"
-        />
-      ) : null}
-
-      {mounted ? (
-        <div
-          id="ssuai-chat-widget"
-          role="dialog"
-          aria-label="ssuAI 챗봇 창"
-          hidden={!open}
-          className={cn(
-            "fixed z-50 flex flex-col overflow-hidden border border-border bg-background shadow-e2",
-            isDesktop
-              ? "rounded-card"
-              : "inset-x-0 bottom-0 rounded-t-[20px] pb-[env(safe-area-inset-bottom)]",
-            !open && "hidden",
-          )}
-          style={
-            isDesktop
-              ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h }
-              : { height: `${Math.round(layout.sheet * 100)}dvh` }
-          }
-        >
+      {/* Portaled so the modal phone sheet sits outside the inert app-shell regions; the tree is
+          identical on desktop so resizing never remounts the running conversation. */}
+      <Portal>
+        {!isDesktop && open ? (
           <div
-            onPointerDown={(event) => (isDesktop ? startWindowDrag(event, "move") : startSheetDrag(event))}
+            aria-hidden="true"
+            onClick={close}
+            className="fixed inset-0 z-40 animate-fadeIn bg-black/30"
+          />
+        ) : null}
+
+        {mounted ? (
+          <div
+            id="ssuai-chat-widget"
+            role="dialog"
+            aria-label="ssuAI 챗봇 창"
+            hidden={!open}
             className={cn(
-              "flex shrink-0 touch-none select-none items-center gap-2.5 border-b border-hairline bg-surface px-3",
-              isDesktop ? "h-12 cursor-move" : "relative h-14 pt-2",
+              "fixed z-50 flex flex-col overflow-hidden border border-border bg-background shadow-e2",
+              isDesktop
+                ? "rounded-card"
+                : "inset-x-0 bottom-0 rounded-t-[20px] pb-[env(safe-area-inset-bottom)]",
+              !open && "hidden",
             )}
+            style={
+              isDesktop
+                ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h }
+                : { height: `${Math.round(layout.sheet * 100)}dvh` }
+            }
           >
-            {!isDesktop ? (
-              <span
-                aria-hidden="true"
-                className="absolute left-1/2 top-1.5 h-1 w-10 -translate-x-1/2 rounded-full bg-border"
-              />
-            ) : null}
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-primary">
-              <Bot size={16} className="text-white" aria-hidden="true" />
-            </span>
-            <p className="min-w-0 flex-1 truncate text-[14px] font-extrabold text-foreground">ssuAI Agent</p>
-            <button
-              type="button"
-              onClick={toggleMaximized}
-              aria-label={isMaximized ? "창 원래 크기로" : "창 크게 보기"}
-              title={isMaximized ? "원래 크기" : "크게 보기"}
-              className="press flex h-8 w-8 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
+            <div
+              onPointerDown={(event) => (isDesktop ? startWindowDrag(event, "move") : startSheetDrag(event))}
+              className={cn(
+                "flex shrink-0 touch-none select-none items-center gap-2.5 border-b border-hairline bg-surface px-3",
+                isDesktop ? "h-12 cursor-move" : "relative h-14 pt-2",
+              )}
             >
-              {isMaximized ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
-            </button>
-            <button
-              type="button"
-              onClick={close}
-              aria-label="챗봇 닫기"
-              title="닫기"
-              className="press flex h-8 w-8 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="flex min-h-0 flex-1 flex-col px-3 pb-3 pt-2">
-            <ChatPanel variant="widget" />
-          </div>
-
-          {isDesktop ? (
-            <>
-              <div
-                aria-hidden="true"
-                onPointerDown={(event) => startWindowDrag(event, "nw")}
-                className="absolute left-0 top-0 h-6 w-6 cursor-nwse-resize touch-none"
-              />
-              <div
-                aria-hidden="true"
-                onPointerDown={(event) => startWindowDrag(event, "se")}
-                className="absolute bottom-0 right-0 h-6 w-6 cursor-nwse-resize touch-none"
+              {!isDesktop ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-1/2 top-1.5 h-1 w-10 -translate-x-1/2 rounded-full bg-border"
+                />
+              ) : null}
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-primary">
+                <Bot size={16} className="text-white" aria-hidden="true" />
+              </span>
+              <p className="min-w-0 flex-1 truncate text-[14px] font-extrabold text-foreground">ssuAI Agent</p>
+              <button
+                type="button"
+                onClick={toggleMaximized}
+                aria-label={isMaximized ? "창 원래 크기로" : "창 크게 보기"}
+                title={isMaximized ? "원래 크기" : "크게 보기"}
+                className="press flex h-8 w-8 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                <span className="absolute bottom-2 right-2 h-2.5 w-2.5 border-b-2 border-r-2 border-subtle/60" />
-              </div>
-            </>
-          ) : null}
-        </div>
-      ) : null}
+                {isMaximized ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
+              </button>
+              <button
+                ref={closeButtonRef}
+                type="button"
+                onClick={close}
+                aria-label="챗봇 닫기"
+                title="닫기"
+                className="press flex h-8 w-8 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="flex min-h-0 flex-1 flex-col px-3 pb-3 pt-2">
+              <ChatPanel variant="widget" />
+            </div>
+
+            {isDesktop ? (
+              <>
+                <div
+                  aria-hidden="true"
+                  onPointerDown={(event) => startWindowDrag(event, "nw")}
+                  className="absolute left-0 top-0 h-6 w-6 cursor-nwse-resize touch-none"
+                />
+                <div
+                  aria-hidden="true"
+                  onPointerDown={(event) => startWindowDrag(event, "se")}
+                  className="absolute bottom-0 right-0 h-6 w-6 cursor-nwse-resize touch-none"
+                >
+                  <span className="absolute bottom-2 right-2 h-2.5 w-2.5 border-b-2 border-r-2 border-subtle/60" />
+                </div>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+      </Portal>
 
       {isDesktop || !open ? (
         <button

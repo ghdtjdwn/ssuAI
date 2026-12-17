@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useId } from "react";
+import { useEffect, useId, useRef, type RefObject } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -20,9 +20,39 @@ interface SheetProps {
   className?: string;
 }
 
+const APP_REGION_SELECTOR = "[data-app-shell-region]";
+
+/**
+ * While `active`: the app shell is inert (focus cannot leave the overlay), `initialFocus`
+ * receives focus, and on release focus returns to the opener, or to `fallback` when the
+ * opener left the document. The overlay itself must live outside the app shell regions.
+ */
+export function useModalFocus(
+  active: boolean,
+  initialFocus: RefObject<HTMLElement | null>,
+  fallback?: RefObject<HTMLElement | null>,
+) {
+  useEffect(() => {
+    if (!active) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const regions = document.querySelectorAll<HTMLElement>(APP_REGION_SELECTOR);
+    regions.forEach((region) => region.setAttribute("inert", ""));
+    initialFocus.current?.focus();
+    return () => {
+      regions.forEach((region) => region.removeAttribute("inert"));
+      // Read at release time on purpose: the fallback may have remounted while the overlay was open.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      const target = opener?.isConnected && opener !== document.body ? opener : fallback?.current;
+      target?.focus();
+    };
+  }, [active, initialFocus, fallback]);
+}
+
 /** Bottom sheet (mobile) / right slide-over (desktop) with backdrop + ESC close. */
 export function Sheet({ open, onClose, title, children, side = "responsive", className }: SheetProps) {
   const titleId = useId();
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useModalFocus(open, closeRef);
 
   useEffect(() => {
     if (!open) return;
@@ -72,6 +102,7 @@ export function Sheet({ open, onClose, title, children, side = "responsive", cla
               {title}
             </h2>
             <button
+              ref={closeRef}
               type="button"
               onClick={onClose}
               aria-label="닫기"

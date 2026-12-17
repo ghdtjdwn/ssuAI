@@ -5,6 +5,7 @@ import {
   FormEvent,
   KeyboardEvent,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useCallback,
@@ -40,6 +41,7 @@ import { isProviderUsable } from "@/lib/mcpConnections";
 import { cn, safeRandomId } from "@/lib/utils";
 
 const MAX_MESSAGE_LENGTH = 1000;
+const MAX_INPUT_HEIGHT_PX = 128; // matches max-h-32 on the composer textarea
 
 const SAMPLE_PROMPTS = [
   "도서관 5층 빈 자리 있어?",
@@ -133,6 +135,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
   const streamingContentRef = useRef<string>("");
   const pendingMcpSessionRef = useRef<McpSession | null>(null);
   const threadRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const stickToBottomRef = useRef(true);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
@@ -474,6 +477,14 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
     }
   }
 
+  // Safari lacks `field-sizing: content`; grow the box by hand there. Clearing `input` after a send shrinks it.
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el || CSS.supports("field-sizing", "content")) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, MAX_INPUT_HEIGHT_PX)}px`;
+  }, [input]);
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = input;
@@ -736,7 +747,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
           <p className="text-[13px] font-medium text-muted-foreground">
             AI 채팅은 u-SAINT 로그인 후 사용할 수 있어요.
           </p>
-          <SaintLoginButton label="u-SAINT 로그인" className="h-8 px-3 text-[12.5px]" />
+          <SaintLoginButton label="u-SAINT 로그인" className="h-10 px-3 text-[12.5px]" />
         </div>
       ) : null}
 
@@ -744,6 +755,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
       <form onSubmit={handleSubmit} className="shrink-0 pt-1">
         <div className="flex items-end gap-2 rounded-pill border border-border bg-surface py-1.5 pl-5 pr-1.5 shadow-e1 transition-shadow focus-within:shadow-e2">
           <textarea
+            ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}

@@ -24,7 +24,8 @@
 
     --success: #1e9e63;
     --success-bg: #e7f6ee;
-    --warning: #e0a21c;
+    /* 5.0:1 on --warning-bg, 5.5:1 on --surface (was #e0a21c, ~2:1). */
+    --warning: #8f5f00;
     --warning-bg: #fdf3dc;
     --danger: #d64545;
     --danger-bg: #fbebeb;
@@ -123,6 +124,15 @@
     overscroll-behavior: none;
     touch-action: none;
     transition: opacity 200ms ease-out;
+    /* No-JS failsafe: if hydration never removes the splash, release the page. */
+    animation: launch-splash-failsafe 1ms 5s forwards;
+  }
+
+  @keyframes launch-splash-failsafe {
+    to {
+      visibility: hidden;
+      pointer-events: none;
+    }
   }
 
   .launch-splash[data-phase="leaving"] {
