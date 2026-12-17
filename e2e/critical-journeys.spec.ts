@@ -149,7 +149,7 @@ test("홈의 실험실 Web Vitals 예산을 기록하고 지킨다", async ({ pa
 test("로그인 전 수집 안내를 확인하고 잘못된 링크에서 홈으로 돌아간다", async ({ page }) => {
   await isolateFromLiveServices(page);
   await page.goto("/auth/login");
-  await expect(page.getByText(/접속 기록은 1년간/)).toBeVisible();
+  await expect(page.getByText(/최대 1년간 보관/)).toBeVisible();
   await expect(page.getByRole("link", { name: "개인정보 처리방침 보기" })).toHaveAttribute("href", "/privacy");
   await page.goto("/missing-launch-page");
   await page.getByRole("link", { name: "오늘의 대시보드로 돌아가기" }).click();
@@ -185,7 +185,7 @@ test("채팅과 LMS 연결은 수집 안내를 거쳐 선택한 학교 로그인
   await page.goto("/chat");
   await page.getByRole("button", { name: "u-SAINT 로그인" }).click();
   await expect(page).toHaveURL(/\/auth\/login$/);
-  await expect(page.getByText(/접속 기록은 1년간/)).toBeVisible();
+  await expect(page.getByText(/최대 1년간 보관/)).toBeVisible();
   await expect(page.getByRole("link", { name: "유세인트로 로그인" })).toHaveAttribute(
     "href", "/api/auth/saint/sso-init",
   );
