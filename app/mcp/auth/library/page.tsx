@@ -62,8 +62,14 @@ function McpLibraryAuthContent() {
           도서관 로그인
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          학번과 비밀번호를 입력하면 MCP 클라이언트에서 도서관 대출 현황을 조회할 수 있습니다.
-          비밀번호는 도서관 로그인에만 사용되며 ssuAI 서버에 저장되지 않습니다.
+          이 화면은 내 도서관 계정을 AI 도구(ChatGPT, Claude 등)에 연결합니다. 연결되면 그 AI 도구가
+          내 대출 현황을 보고 도서관 좌석을 예약할 수 있습니다. 비밀번호는 도서관 로그인에만 사용되며
+          ssuAI 서버에 저장되지 않습니다.
+        </p>
+        {/* The link is bound to the AI tool that made it, not to this browser. */}
+        <p className="mt-2 text-sm font-medium text-destructive">
+          방금 내가 직접 AI 도구와의 대화에서 연결을 요청한 경우에만 로그인하세요. 다른 사람이 보내준
+          링크라면 입력하지 말고 이 창을 닫으세요.
         </p>
       </header>
 
