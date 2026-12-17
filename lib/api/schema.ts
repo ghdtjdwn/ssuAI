@@ -2,6 +2,9 @@ import { z } from "zod";
 
 import { fetchJson, fetchPublicJson } from "./client";
 
+// Zod's JIT probes Function(""), which the CSP (no 'unsafe-eval') reports as a violation.
+z.config({ jitless: true });
+
 type JsonFetcher = <T>(path: string, init?: RequestInit) => Promise<T>;
 
 function summarizeIssues(issues: z.ZodError["issues"]): string {

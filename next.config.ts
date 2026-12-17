@@ -6,6 +6,44 @@ const rawApiProxyTarget =
   "http://localhost:8080";
 const apiProxyTarget = rawApiProxyTarget.replace(/\/$/, "");
 
+const isProd = process.env.NODE_ENV === "production";
+
+// Origins the browser calls directly (lib/api/client.ts getPublicApiBaseUrl: fetch + the library
+// seat EventSource). Empty or relative values mean same-origin, which 'self' already covers.
+// The ssuAgent origin is not listed: the browser only reaches it through /api/agent/*.
+const apiOrigins = [
+  process.env.NEXT_PUBLIC_BACKEND_ORIGIN,
+  process.env.NEXT_PUBLIC_SSUAI_API_BASE,
+].flatMap((value) => {
+  try {
+    return [new URL(value?.trim() ?? "").origin];
+  } catch {
+    return [];
+  }
+});
+
+// Static header on purpose: a per-request nonce would force every page to render dynamically, so
+// script-src needs 'unsafe-inline' for Next's inline bootstrap scripts. The other directives carry
+// the value of this policy.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
+  "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+  "font-src 'self' data: https://cdn.jsdelivr.net",
+  "img-src 'self' data: blob:",
+  `connect-src ${[
+    "'self'",
+    ...apiOrigins,
+    ...(isProd ? [] : ["http://localhost:*", "ws://localhost:*"]),
+  ].join(" ")}`,
+  // DormMealEmbed shows the dormitory menu page, which is served on port 444.
+  "frame-src https://ssudorm.ssu.ac.kr:444",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   turbopack: {
@@ -18,6 +56,7 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: [
+          { key: "Content-Security-Policy", value: contentSecurityPolicy },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           {
