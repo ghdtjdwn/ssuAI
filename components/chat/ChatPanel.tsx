@@ -65,7 +65,7 @@ interface ChatMessage {
   id: string;
   role: MessageRole;
   content: string;
-  isStatus?: boolean; // handoff / tool events shown as non-bubble lines
+  isStatus?: boolean; // stop notice or a progress line from an older saved conversation
   hitl?: "approved"; // approved HITL request kept in the thread as a done card
 }
 
@@ -129,7 +129,8 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
     const stored = loadAgentHistory<ChatMessage>();
     return stored?.threadId === getOrCreateAgentThreadId() ? stored.messages : [];
   });
-  const [streamingContent, setStreamingContent] = useState<string>("");
+  const [progress, setProgress] = useState("생각 중");
+  const [draft, setDraft] = useState<ChatMessage | null>(null);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [pendingInterrupt, setPendingInterrupt] = useState<InterruptData | null>(null);
@@ -137,7 +138,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
   const [isResumingHitl, setIsResumingHitl] = useState(false);
 
-  const streamingContentRef = useRef<string>("");
+  const draftRef = useRef<ChatMessage | null>(null);
   const pendingMcpSessionRef = useRef<McpSession | null>(null);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -179,7 +180,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
   useEffect(() => {
     const thread = threadRef.current;
     if (thread && stickToBottomRef.current) thread.scrollTop = thread.scrollHeight;
-  }, [messages, streamingContent, isStreaming, pendingInterrupt, error, hydrated]);
+  }, [messages, draft, isStreaming, pendingInterrupt, error, hydrated]);
 
   function handleThreadScroll() {
     const thread = threadRef.current;
@@ -198,23 +199,14 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
     thread.scrollTo({ top: thread.scrollHeight, behavior: "smooth" });
   }
 
-  function appendStatus(text: string) {
-    setMessages((prev) => [
-      ...prev,
-      { id: safeRandomId(), role: "assistant", content: text, isStatus: true },
-    ]);
-  }
-
   function finalizeAssistantMessage() {
-    const content = streamingContentRef.current.trim();
-    if (content) {
-      setMessages((prev) => [
-        ...prev,
-        { id: safeRandomId(), role: "assistant", content },
-      ]);
+    const reply = draftRef.current;
+    if (reply?.content.trim()) {
+      // Keep the draft key so settling the stream never replays the entrance animation.
+      setMessages((prev) => [...prev, { ...reply, content: reply.content.trim() }]);
     }
-    streamingContentRef.current = "";
-    setStreamingContent("");
+    draftRef.current = null;
+    setDraft(null);
   }
 
   const consumeStream = useCallback(
@@ -233,12 +225,19 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
             onFirstEvent?.(event);
           }
           if (event.type === "text") {
-            streamingContentRef.current += event.content;
-            setStreamingContent(streamingContentRef.current);
+            const previous = draftRef.current;
+            draftRef.current = {
+              id: previous?.id ?? safeRandomId(),
+              role: "assistant",
+              content: (previous?.content ?? "") + event.content,
+            };
+            setDraft(draftRef.current);
           } else if (event.type === "handoff") {
-            appendStatus(`${AGENT_LABELS[event.agent.replace(/_agent$/, "")] ?? "담당"} 에이전트가 확인하고 있어요`);
+            const area = AGENT_LABELS[event.agent.replace(/_agent$/, "")];
+            setProgress(area ? `${area} 정보 확인 중` : "정보 확인 중");
           } else if (event.type === "tool") {
-            appendStatus(event.label && event.label !== event.name ? event.label : "정보 확인 중...");
+            const label = event.label?.trim();
+            setProgress(label && label !== event.name ? label.replace(/(?:\.\.\.|…)$/, "") : "정보 확인 중");
           } else if (event.type === "interrupt") {
             finalizeAssistantMessage();
             interrupted = true;
@@ -257,7 +256,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
             });
             return;
           } else if (event.type === "done") {
-            if (!streamingContentRef.current.trim()) {
+            if (!draftRef.current?.content.trim()) {
               setError({
                 message: resuming ? UNKNOWN_ACTION_RESULT : "답변을 받지 못했어요. 다시 시도해 주세요.",
                 retryable: !resuming,
@@ -325,8 +324,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
       ]);
     }
     setIsStreaming(true);
-    streamingContentRef.current = "";
-    setStreamingContent("");
+    setProgress("생각 중");
     stickToBottomRef.current = true;
     const controller = new AbortController();
     abortRef.current = controller;
@@ -384,7 +382,10 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
       finalizeAssistantMessage();
       setIsStreaming(false);
       if (isAbortError(err)) {
-        appendStatus("답변 생성을 멈췄어요");
+        setMessages((prev) => [
+          ...prev,
+          { id: safeRandomId(), role: "assistant", content: "답변 생성을 멈췄어요", isStatus: true },
+        ]);
       } else if (err instanceof AgentStreamError && err.status === 401) {
         setError({ message: LOGIN_EXPIRED_MESSAGE, retryable: false });
       } else {
@@ -429,8 +430,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
     setPendingInterrupt(null);
     setError(null);
     setIsStreaming(true);
-    streamingContentRef.current = "";
-    setStreamingContent("");
+    setProgress(approved ? "요청 처리 중" : "요청 취소 중");
 
     const actionSession = pendingMcpSessionRef.current;
     // A decision with no answer at all is offered again. It may still have arrived (a lost
@@ -527,6 +527,8 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
   }
 
   const visibleMessages = hydrated && ownsHistory ? messages : [];
+  const hasText = Boolean(draft?.content.trim());
+  const threadMessages = draft && hasText ? [...visibleMessages, draft] : visibleMessages;
   const isIdle = isAuthenticated && !isStreaming && !pendingInterrupt;
   const lastMessage = visibleMessages.at(-1);
   const askedQuestions = visibleMessages.filter((m) => m.role === "user").map((m) => m.content);
@@ -664,48 +666,37 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
             </div>
           ) : null}
 
-          {visibleMessages.map((message, index) => {
+          {threadMessages.map((message) => {
             if (message.hitl === "approved") {
               return <HitlDoneCard key={message.id} summary={message.content} />;
             }
             if (message.isStatus) {
-              // A tool start is not proof of success. Keep only its name after the step ends.
-              const isRunning =
-                isStreaming && !streamingContent && index === visibleMessages.length - 1;
-              const label = message.content.startsWith("도구 실행: ") ? "정보 확인 중..." : message.content;
-              return (
-                <div key={message.id} className="flex justify-start" aria-live="polite">
-                  <span className="inline-flex max-w-[85%] items-center gap-2 rounded-pill bg-muted px-3.5 py-2 text-[12.5px] font-medium text-muted-foreground">
-                    {isRunning && (
-                      <Loader2 size={13} className="shrink-0 animate-spin text-primary" aria-hidden="true" />
-                    )}
-                    <span className="break-words">
-                      {isRunning ? label : label.replace(/(?:가 확인하고 있어요| 중(?:\.\.\.|…))$/, "")}
-                    </span>
-                  </span>
-                </div>
-              );
+              return message.content === "답변 생성을 멈췄어요" ? (
+                <p key={message.id} className="text-sm text-muted-foreground">{message.content}</p>
+              ) : null;
             }
             return (
-            <MessageBubble
-              key={message.id}
-              role={message.role}
-              content={message.content}
-              copyable
-            />
-          );
+              <MessageBubble
+                key={message.id}
+                role={message.role}
+                content={message.content}
+                copyable={message !== draft}
+              />
+            );
           })}
 
-          {/* Streaming assistant message */}
-          {(isStreaming || streamingContent) && !pendingInterrupt ? (
-            <MessageBubble
-              role="assistant"
-              content={streamingContent}
-              isLoading={isStreaming && !streamingContent}
-            />
+          {isStreaming && !hasText && !pendingInterrupt ? (
+            <div
+              role="status"
+              aria-label="답변 진행 상황"
+              aria-atomic="true"
+              className="chat-progress flex min-h-12 shrink-0 items-center gap-3 px-1 text-[14px] font-medium text-muted-foreground"
+            >
+              <span aria-hidden="true" className="chat-signal" />
+              <span key={progress} className="chat-progress-label">{progress}</span>
+            </div>
           ) : null}
 
-          {/* HITL approval card */}
           {pendingInterrupt ? (
             <HitlCard
               interrupt={pendingInterrupt}
@@ -755,7 +746,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
         <div
           role="group"
           aria-label="추천 질문"
-          className="-mx-1 flex shrink-0 snap-x gap-2 overflow-x-auto px-1 pb-2 pt-1 [scrollbar-width:none]"
+          className="chat-suggestions -mx-1 flex shrink-0 snap-x gap-2 overflow-x-auto px-1 pb-2 pt-1 [scrollbar-width:none]"
         >
           {suggestions.map((question) => (
             <button
@@ -780,7 +771,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
       ) : null}
 
       {/* Composer */}
-      <form onSubmit={handleSubmit} className="peer shrink-0 pt-1">
+      <form onSubmit={handleSubmit} className="shrink-0 pt-1">
         <div className="flex items-end gap-2 rounded-pill border border-border bg-surface py-1.5 pl-5 pr-1.5 shadow-e1 transition-shadow focus-within:shadow-e2">
           <textarea
             ref={inputRef}
@@ -834,8 +825,8 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
           )}
         </div>
       </form>
-      {/* Hidden on phones while typing so the open keyboard keeps the thread visible. */}
-      <p className="shrink-0 pt-1.5 text-center text-[11px] leading-4 text-subtle max-lg:peer-focus-within:hidden">
+      {/* Keep the send target fixed when mobile WebKit blurs the textarea before click. */}
+      <p className="shrink-0 pt-1.5 text-center text-[11px] leading-4 text-subtle">
         숭실대 공식 서비스가 아닌 학생 개인 프로젝트예요. 대화는 보관되고 미국 Anthropic의 AI가 처리해요. 답이
         틀릴 수 있으니 학교 시스템에서 확인해 주세요.{" "}
         {/* New tab: the chat widget stays open over the page and would hide a same-tab navigation. */}

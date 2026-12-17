@@ -1,4 +1,4 @@
-import { Check, Copy, Download, ExternalLink, Loader2 } from "lucide-react";
+import { Check, Copy, Download, ExternalLink } from "lucide-react";
 import { memo, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
@@ -8,7 +8,6 @@ export type ChatMessageRole = "user" | "assistant";
 interface MessageBubbleProps {
   role: ChatMessageRole;
   content: string;
-  isLoading?: boolean;
   model?: string | null;
   /** Show a copy action under a finished assistant answer. */
   copyable?: boolean;
@@ -276,7 +275,6 @@ function AssistantTable({ head, rows }: { head: string[]; rows: string[][] }) {
 export const MessageBubble = memo(function MessageBubble({
   role,
   content,
-  isLoading = false,
   model,
   copyable = false,
 }: MessageBubbleProps) {
@@ -285,45 +283,36 @@ export const MessageBubble = memo(function MessageBubble({
   return (
     <div
       className={cn(
-        "flex w-full animate-fadeIn flex-col",
-        isUser ? "items-end" : "items-start",
+        "flex w-full shrink-0 flex-col",
+        isUser ? "chat-question items-end" : "chat-answer items-start",
       )}
     >
       <div
         className={cn(
-          "max-w-[min(42rem,85%)] break-words px-4 py-3 text-[15px] leading-[1.55]",
+          "break-words text-[15px]",
           isUser
-            ? "rounded-card rounded-tr-[4px] bg-primary text-primary-foreground"
-            : "rounded-card rounded-tl-[4px] border border-hairline bg-surface text-foreground shadow-e1",
+            ? "max-w-[85%] rounded-[20px] rounded-br-md bg-primary px-4 py-2.5 leading-[1.55] text-primary-foreground"
+            : "w-full max-w-[42rem] px-1 py-2 leading-[1.7] text-foreground",
         )}
       >
-        {isLoading ? (
-          <span className="flex items-center gap-2 text-muted-foreground">
-            <Loader2 size={15} className="shrink-0 animate-spin" aria-hidden="true" />
-            답변 준비 중...
-          </span>
+        {isUser ? (
+          <p className="whitespace-pre-wrap">{content}</p>
         ) : (
-          <>
-            {isUser ? (
-              <p className="whitespace-pre-wrap">{content}</p>
+          splitAssistantBlocks(content).map((block, index) =>
+            "head" in block ? (
+              <AssistantTable key={index} {...block} />
             ) : (
-              splitAssistantBlocks(content).map((block, index) =>
-                "head" in block ? (
-                  <AssistantTable key={index} {...block} />
-                ) : (
-                  <p key={index} className="whitespace-pre-wrap">
-                    {renderAssistantContent(boldHeadings(block.text))}
-                  </p>
-                ),
-              )
-            )}
-            {!isUser && model ? (
-              <p className="mt-2 text-right font-mono text-[10px] text-subtle">{model}</p>
-            ) : null}
-          </>
+              <p key={index} className="whitespace-pre-wrap">
+                {renderAssistantContent(boldHeadings(block.text))}
+              </p>
+            ),
+          )
         )}
+        {!isUser && model ? (
+          <p className="mt-2 text-right font-mono text-[10px] text-subtle">{model}</p>
+        ) : null}
       </div>
-      {copyable && !isUser && !isLoading && content ? <CopyButton text={content} /> : null}
+      {copyable && !isUser && content ? <CopyButton text={content} /> : null}
     </div>
   );
 });

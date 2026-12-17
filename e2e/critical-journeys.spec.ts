@@ -287,11 +287,21 @@ test("유세인트 로그인은 이 브라우저만 아는 값으로 시작하�
   await expect(page.getByRole("link", { name: "유세인트로 로그인" })).toBeVisible();
   expect(started).toHaveLength(2);
   expect(new URLSearchParams(started[1]).get("state")).not.toBe(state);
-  const secondNonce = (await nonceCookie())!.value;
+  // A failed school authentication must not replay the previous one-time state.
+  await page.goto("/auth/return?error=auth_failed");
+  await expect(page.getByText("유세인트에 연결하지 못했어요")).toBeVisible();
+  expect(started).toHaveLength(2);
+  await page.getByRole("link", { name: "SmartID로 다시 로그인" }).click();
+  await expect(page).toHaveTitle("school");
+  expect(started).toHaveLength(3);
+  const retryState = new URLSearchParams(started[2]).get("state");
+  expect(retryState).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(retryState).not.toBe(new URLSearchParams(started[1]).get("state"));
+  const retryNonce = (await nonceCookie())!.value;
 
   await page.goto("/auth/return?code=fixture");
   await expect(page).toHaveURL(/\/$/);
-  expect(exchangeBody).toEqual({ code: "fixture", nonce: secondNonce });
+  expect(exchangeBody).toEqual({ code: "fixture", nonce: retryNonce });
   expect(await nonceCookie()).toBeUndefined();
 });
 
@@ -305,6 +315,34 @@ async function mockAcademicLogin(page: Page) {
     await route.fulfill({ json: { data, error: null, traceId: "fixture" } });
   });
 }
+
+test("채팅은 응답 전부터 한 줄로 반응하고 동작 줄이기 설정을 따른다", async ({ page }) => {
+  await mockAcademicLogin(page);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/agent/stream", async (route) => {
+    await pending;
+    await route.fulfill({
+      contentType: "text/event-stream",
+      body: 'data: {"type":"text","content":"오늘의 메뉴를 확인했어요."}\n\ndata: {"type":"done"}\n\n',
+    });
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/chat");
+  await page.getByRole("textbox", { name: "채팅 메시지" }).fill("오늘 학식 뭐야?");
+  await page.getByRole("button", { name: "메시지 보내기" }).click();
+  const progress = page.getByRole("status", { name: "답변 진행 상황" });
+  try {
+    await expect(progress).toHaveText("생각 중");
+    await expect(progress.locator(".chat-signal")).toHaveCSS("animation-name", "chat-breathe");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(progress.locator(".chat-signal")).toHaveCSS("animation-name", "none");
+  } finally {
+    release();
+  }
+  await expect(page.getByText("오늘의 메뉴를 확인했어요.")).toBeVisible();
+  await expect(progress).toHaveCount(0);
+});
 
 test("성적 조회 실패 후 성적만 다시 요청해 복구한다", async ({ page }) => {
   await mockAcademicLogin(page);

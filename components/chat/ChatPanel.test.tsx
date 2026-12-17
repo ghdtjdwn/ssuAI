@@ -1382,25 +1382,42 @@ describe("ChatPanel", () => {
       expect(link).toHaveAttribute("data-download-action", "lms-export");
     });
 
-    it("shows neutral step names after the reply without exposing internal tool names", async () => {
+    it("updates one live progress row and keeps the same bubble when the answer settles", async () => {
       setAuthedUser();
-      await mockStream([
-        { type: "handoff", agent: "library_agent", message: "좌석을 찾고 있어요" },
-        { type: "tool", name: "get_seats", label: "좌석 조회 중..." },
-        { type: "tool", name: "get_unlisted", label: "get_unlisted" },
-        { type: "text", content: "빈 자리를 찾았어요." },
-        { type: "done" },
-      ]);
+      const start = deferred<void>();
+      const lookup = deferred<void>();
+      const reply = deferred<void>();
+      const finish = deferred<void>();
+      vi.mocked(readAgentStream).mockImplementation(async function* () {
+        await start.promise;
+        yield { type: "tool", name: "get_unlisted", label: "get_unlisted" };
+        await lookup.promise;
+        yield { type: "tool", name: "get_seats", label: "좌석 조회 중..." };
+        await reply.promise;
+        yield { type: "text", content: "빈 자리를 찾았어요." };
+        await finish.promise;
+        yield { type: "done" };
+      });
 
       renderChat();
       await screen.findByText("개인 서비스 3/3 연결 · 상태 미확인");
       submit("도서관 자리 있어?");
-
-      expect(await screen.findByText("빈 자리를 찾았어요.")).toBeInTheDocument();
-      expect(screen.getByText("도서관 에이전트")).toBeInTheDocument();
-      expect(screen.getByText("좌석 조회")).toBeInTheDocument();
-      expect(screen.getByText("정보 확인")).toBeInTheDocument();
-      expect(screen.queryByText(/조회 중|확인하고 있어요|get_unlisted/)).not.toBeInTheDocument();
+      const progress = screen.getByRole("status", { name: "답변 진행 상황" });
+      expect(progress).toHaveTextContent("생각 중");
+      start.resolve();
+      await screen.findByText("정보 확인 중");
+      expect(screen.queryByText(/get_unlisted/)).not.toBeInTheDocument();
+      lookup.resolve();
+      await screen.findByText("좌석 조회 중");
+      expect(progress).toHaveTextContent("좌석 조회 중");
+      expect(screen.queryByText("정보 확인 중")).not.toBeInTheDocument();
+      reply.resolve();
+      const answer = await screen.findByText("빈 자리를 찾았어요.");
+      expect(progress).not.toBeInTheDocument();
+      finish.resolve();
+      await screen.findByRole("button", { name: "답변 복사" });
+      expect(screen.getByText("빈 자리를 찾았어요.")).toBe(answer);
+      expect(localStorage.getItem("ssuagent_messages")).not.toContain("좌석 조회 중");
     });
 
     it("shows a HITL approval card when the stream interrupts", async () => {

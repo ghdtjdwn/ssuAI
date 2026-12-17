@@ -9,7 +9,7 @@ import { useSaintAuth } from "@/hooks/useSaintAuth";
 import { AUTH_RETURN_PATH_KEY, exchangeAuthCode } from "@/lib/api/auth";
 
 const ERROR_MESSAGES: Record<string, string> = {
-  auth_failed: "유세인트 로그인에 실패했어요. 다시 시도해 주세요.",
+  auth_failed: "학교에서 로그인 정보를 확인하지 못했어요. 아래 버튼을 누르면 새로 인증을 시작해요.",
   portal_unavailable:
     "유세인트 포털이 응답하지 않아요. 잠시 후 다시 시도해 주세요.",
   lms_auth_failed: "LMS 로그인에 실패했어요. 다시 시도해 주세요.",
@@ -142,6 +142,21 @@ export function AuthReturnContent() {
     // success path — already redirected via router.replace(); component is
     // about to unmount, render a quiet placeholder.
     return null;
+  }
+
+  if (errorCode === "auth_failed") {
+    return (
+      <>
+        <h1 className="text-[19px] font-extrabold text-foreground">유세인트에 연결하지 못했어요</h1>
+        <p className="text-sm leading-relaxed text-muted-foreground">{ERROR_MESSAGES.auth_failed}</p>
+        <a
+          href="/auth/login?restart=1"
+          className="press flex min-h-12 items-center justify-center rounded-control bg-primary text-sm font-bold text-primary-foreground"
+        >
+          SmartID로 다시 로그인
+        </a>
+      </>
+    );
   }
 
   const message = errorCode
