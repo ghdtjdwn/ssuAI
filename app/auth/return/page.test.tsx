@@ -46,6 +46,7 @@ describe("AuthReturnPage", () => {
       user: null,
       accessToken: null,
       isLoading: false,
+      isSessionUnknown: false,
       isAuthenticated: false,
       refresh,
       getAccessToken: vi.fn(() => null),

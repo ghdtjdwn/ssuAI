@@ -70,7 +70,9 @@ export default function AdminDashboardPage() {
   const requestGenerationRef = useRef(0);
   // Admin is owner-only on the backend (ssuai.admin.student-ids → 403), the only admin check
   // there is. Visitors and non-owners see the ordinary not-found page, never the dashboard.
-  const { accessToken, isAuthenticated, isLoading: authLoading } = useSaintAuth();
+  const { accessToken, isAuthenticated, isLoading, isSessionUnknown } = useSaintAuth();
+  // An unanswered session check is not "not an admin": keep waiting for the retry.
+  const authLoading = isLoading || isSessionUnknown;
 
   useEffect(() => {
     // Not logged in: skip the API call entirely (the component early-returns the

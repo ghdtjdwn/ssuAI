@@ -21,11 +21,12 @@ vi.mock("@/lib/api/auth", () => ({
 }));
 
 function AuthHarness() {
-  const { user, isAuthenticated, isLoading, refresh, logout } = useSaintAuth();
+  const { user, isAuthenticated, isLoading, isSessionUnknown, refresh, logout } = useSaintAuth();
   return (
     <div>
       <span data-testid="loading">{String(isLoading)}</span>
       <span data-testid="auth">{String(isAuthenticated)}</span>
+      <span data-testid="unknown">{String(isSessionUnknown)}</span>
       <span data-testid="name">{user?.name ?? ""}</span>
       <button type="button" onClick={() => void refresh()}>
         refresh
@@ -419,6 +420,8 @@ describe("transient refresh failures", () => {
     });
     expect(screen.getByTestId("auth").textContent).toBe("false");
     expect(screen.getByTestId("loading").textContent).toBe("false");
+    // Not signed in, but not known to be signed out either.
+    expect(screen.getByTestId("unknown").textContent).toBe("true");
 
     // Before any definite answer the retry comes within 3-5 s, not after 30 s.
     vi.mocked(refreshAccessToken).mockResolvedValueOnce({ accessToken: "token-1", accessTtlSeconds: 900 });
@@ -426,6 +429,7 @@ describe("transient refresh failures", () => {
     expect(refreshAccessToken).toHaveBeenCalledTimes(1);
     await act(async () => vi.advanceTimersByTimeAsync(2_001).then(() => undefined));
     expect(screen.getByTestId("auth").textContent).toBe("true");
+    expect(screen.getByTestId("unknown").textContent).toBe("false");
   });
 
   it("refreshes at once when a tab is shown with a token near expiry", async () => {

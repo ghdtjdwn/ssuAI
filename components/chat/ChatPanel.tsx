@@ -106,7 +106,8 @@ export function ChatPanel(props: ChatPanelProps = {}) {
 }
 
 function ChatSession({ variant = "page" }: ChatPanelProps) {
-  const { accessToken, isAuthenticated, isLoading, user, refresh, getAccessToken } = useSaintAuth();
+  const { accessToken, isAuthenticated, isLoading, isSessionUnknown, user, refresh, getAccessToken } =
+    useSaintAuth();
   const owner = isAuthenticated ? (user?.studentId ?? null) : null;
   const {
     session: mcpSession,
@@ -249,7 +250,11 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
             finalizeAssistantMessage();
             setIsStreaming(false);
             // A daily usage cap resets at midnight KST (the message says so); retrying now cannot succeed.
-            setError({ message: event.message, retryable: !resuming && event.code !== "USAGE_LIMIT" });
+            setError({
+              message: event.message,
+              // A cap, or a question the agent asked to be split: the same turn again fails the same way.
+              retryable: !resuming && event.code !== "USAGE_LIMIT" && event.code !== "TURN_BUDGET",
+            });
             return;
           } else if (event.type === "done") {
             if (!streamingContentRef.current.trim()) {
@@ -290,6 +295,12 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
     if (!trimmed || isStreaming) return;
     // The chat is for signed-in students only; a visitor goes to the sign-in notice instead of a 401.
     if (!isAuthenticated) {
+      // The session check itself failed (network, backend restart): this may be a signed-in
+      // student, so say so instead of sending them to sign in again.
+      if (isSessionUnknown) {
+        setError({ message: NETWORK_ERROR_MESSAGE, retryable: false });
+        return;
+      }
       window.location.assign(SAINT_LOGIN_URL);
       return;
     }
@@ -545,7 +556,9 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
                   : `개인 서비스 ${connections.count}/3 연결`
             : isAuthenticated
               ? "공개 도구 모드"
-              : "로그인 필요";
+              : isSessionUnknown
+                ? "연결 확인 중"
+                : "로그인 필요";
   const connectionTone =
     mcpStatus === "error"
       ? "bg-danger"

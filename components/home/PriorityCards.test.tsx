@@ -21,6 +21,7 @@ function signIn(isAuthenticated: boolean) {
     accessToken: isAuthenticated ? "token" : null,
     isAuthenticated,
     isLoading: false,
+    isSessionUnknown: false,
     logout: vi.fn(),
     refresh: vi.fn(),
     getAccessToken: vi.fn(() => null),

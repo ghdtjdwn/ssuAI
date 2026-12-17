@@ -21,6 +21,7 @@ function authState(overrides: Partial<SaintAuthState> = {}): SaintAuthState {
     accessToken: "admin-access-token",
     isAuthenticated: true,
     isLoading: false,
+    isSessionUnknown: false,
     logout: vi.fn(),
     refresh: vi.fn(),
     getAccessToken: vi.fn(() => null),
@@ -165,6 +166,17 @@ describe("AdminDashboardPage", () => {
 
     expect(screen.queryByText("API 호출 실패: HTTP 401")).not.toBeInTheDocument();
     expect(screen.getByText("new-token-data")).toBeInTheDocument();
+  });
+
+  it("keeps waiting, not 404, while the session check has not answered", () => {
+    mockUseSaintAuth.mockReturnValue(
+      authState({ accessToken: null, isAuthenticated: false, user: null, isSessionUnknown: true }),
+    );
+
+    render(<AdminDashboardPage />);
+
+    expect(screen.getByText("인증 확인 중…")).toBeInTheDocument();
+    expect(screen.queryByText("페이지를 찾을 수 없어요")).not.toBeInTheDocument();
   });
 
   it("does not call the admin API while signed out", () => {

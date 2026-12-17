@@ -20,6 +20,11 @@ export interface SaintAuthState {
   accessToken: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  /**
+   * The first session check failed for a transient reason (network, 5xx) and no retry has
+   * answered yet: this may be a signed-in student. Do not treat it as "signed out".
+   */
+  isSessionUnknown: boolean;
   /** Force a refresh-cookie → access-JWT → /me cycle. Returns true on success. */
   refresh: () => Promise<boolean>;
   /** The latest access token, readable right after `refresh()` resolves (before a re-render). */
@@ -43,6 +48,8 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
   const [refreshFailures, setRefreshFailures] = useState(0);
   // Whether any refresh has had a definite answer (signed in, or 401) since this page opened.
   const answered = useRef(false);
+  // The same fact as state, for rendering (isSessionUnknown).
+  const [hasAnswered, setHasAnswered] = useState(false);
   const accessTokenRef = useRef<string | null>(null);
   const hasHydrated = useRef(false);
   // Stores the access token TTL returned by the backend so the auto-refresh
@@ -96,6 +103,7 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
         setUser(me);
         setRefreshFailures(0);
         answered.current = true;
+        setHasAnswered(true);
         return true;
       } catch (error) {
         if (generation.current !== current) return false;
@@ -108,6 +116,7 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
           return false;
         }
         answered.current = true;
+        setHasAnswered(true);
         // The session is gone (expired, or another person on this browser): its saved chat
         // must not outlive it. Transient failures keep the history.
         clearPrivateState();
@@ -213,6 +222,7 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
     accessToken,
     isLoading,
     isAuthenticated: !!accessToken && !!user,
+    isSessionUnknown: !isLoading && !hasAnswered,
     refresh,
     getAccessToken,
     logout,

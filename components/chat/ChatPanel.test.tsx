@@ -55,6 +55,7 @@ function setAuthState(overrides: Partial<SaintAuthState>) {
     accessToken: null,
     isAuthenticated: false,
     isLoading: false,
+    isSessionUnknown: false,
     logout: vi.fn(),
     refresh: vi.fn(),
     getAccessToken: vi.fn(() => null),
@@ -365,6 +366,29 @@ describe("ChatPanel", () => {
     expect(vi.mocked(startAgentStream).mock.calls[0][2]).toBeNull();
     expect(vi.mocked(startAgentStream).mock.calls[1][2]).toBe("saint-session");
     expect(vi.mocked(startAgentStream).mock.calls[1][4]).toBe("renewed-token");
+  });
+
+  it("does not send a student to sign in when the session check itself failed", () => {
+    const originalLocation = window.location;
+    const assign = vi.fn();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      writable: true,
+      value: { assign } as unknown as Location,
+    });
+    try {
+      setAuthState({ isSessionUnknown: true });
+      renderChat();
+      expect(screen.getByText("연결 확인 중")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "오늘 학식 뭐야?" }));
+
+      expect(assign).not.toHaveBeenCalled();
+      expect(startAgentStream).not.toHaveBeenCalled();
+      expect(screen.getByRole("alert")).toHaveTextContent("서버에 연결하지 못했어요");
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, writable: true, value: originalLocation });
+    }
   });
 
   it("sends a signed-out visitor who taps a suggested question to sign in, not to the agent", () => {
@@ -1449,6 +1473,20 @@ describe("ChatPanel", () => {
       submit("뭔가 물어봄");
 
       expect(await screen.findByRole("alert")).toHaveTextContent("내일 0시(한국 시간)");
+      expect(screen.queryByRole("button", { name: "다시 시도" })).not.toBeInTheDocument();
+    });
+
+    it("offers no retry when the agent asks for the question to be split", async () => {
+      setAuthedUser();
+      await mockStream([
+        { type: "error", code: "TURN_BUDGET", message: "이번 질문은 처리량이 많아 중간에 멈췄어요. 질문을 나눠서 다시 보내 주세요." },
+      ]);
+
+      renderChat();
+      await screen.findByText("개인 서비스 3/3 연결 · 상태 미확인");
+      submit("뭔가 물어봄");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("질문을 나눠서");
       expect(screen.queryByRole("button", { name: "다시 시도" })).not.toBeInTheDocument();
     });
 

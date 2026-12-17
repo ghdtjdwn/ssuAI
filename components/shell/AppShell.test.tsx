@@ -20,6 +20,7 @@ function auth(isAuthenticated: boolean, isLoading = false) {
     accessToken: isAuthenticated ? "token" : null,
     isAuthenticated,
     isLoading,
+    isSessionUnknown: false,
     logout: vi.fn(),
     refresh: vi.fn(),
     getAccessToken: vi.fn(() => null),
