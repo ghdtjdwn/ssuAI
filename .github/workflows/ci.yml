@@ -36,7 +36,7 @@ jobs:
         env:
           NEXT_PUBLIC_SSUAI_API_BASE: http://localhost:8080
       - name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps chromium webkit
       - name: Browser journeys, accessibility, and Web Vitals budgets
         run: pnpm test:e2e
         env:

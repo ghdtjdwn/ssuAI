@@ -100,7 +100,8 @@ for (const [path, signedIn] of ROUTES.flatMap((route) => [[route, false], [route
       await page.getByRole("textbox", { name: "채팅 메시지" }).fill("안녕");
       await page.getByRole("button", { name: "메시지 보내기" }).click();
     }
-    await page.mouse.wheel(0, 4000);
+    // Not mouse.wheel: mobile WebKit does not support it.
+    await page.evaluate(() => window.scrollTo(0, 4000));
     await page.waitForLoadState("networkidle");
 
     expect(await violations()).toEqual([]);

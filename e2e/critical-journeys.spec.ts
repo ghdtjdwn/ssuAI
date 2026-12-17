@@ -99,7 +99,7 @@ test("시작 로고는 모바일 첫 진입에만 보이고 화면 이동 때 �
   });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   const splash = page.getByTestId("app-launch-splash");
-  const mobile = testInfo.project.name === "chromium-mobile";
+  const mobile = testInfo.project.name.endsWith("mobile");
   try {
     if (mobile) {
       const brand = splash.getByText("ssuAI", { exact: true });

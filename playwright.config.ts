@@ -26,6 +26,15 @@ export default defineConfig({
       name: "chromium-mobile",
       use: { ...devices["Pixel 7"] },
     },
+    // The Safari engine: most phones on campus are iPhones.
+    {
+      name: "webkit-desktop",
+      use: { ...devices["Desktop Safari"] },
+    },
+    {
+      name: "webkit-mobile",
+      use: { ...devices["iPhone 14"] },
+    },
   ],
   webServer: {
     command: `pnpm start --hostname 127.0.0.1 --port ${port}`,
