@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { LibraryLoginModal } from "@/components/library/LibraryLoginModal";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useSaintAuth } from "@/hooks/useSaintAuth";
 import { LMS_LOGIN_URL, SAINT_LOGIN_URL } from "@/lib/api/auth";
 import { cn } from "@/lib/utils";
 
@@ -66,7 +67,7 @@ export function WidgetError({ onRetry }: { onRetry: () => void }) {
       <button
         type="button"
         onClick={onRetry}
-        className="press inline-flex items-center gap-1 rounded-control px-2 py-1 text-[12px] font-bold text-primary hover:bg-primary-soft"
+        className="press inline-flex min-h-10 items-center gap-1 rounded-control px-2 py-1 text-[12px] font-bold text-primary hover:bg-primary-soft"
       >
         <RefreshCw size={13} aria-hidden />
         다시 시도
@@ -86,6 +87,7 @@ const CONNECT_COPY: Record<ConnectProvider, { label: string; hint: string }> = {
 /** Honest auth-gated state — never renders fake data. */
 export function WidgetConnect({ provider }: { provider: ConnectProvider }) {
   const [showLibraryLogin, setShowLibraryLogin] = useState(false);
+  const { isAuthenticated } = useSaintAuth();
   const copy = CONNECT_COPY[provider];
 
   const handleConnect = () => {
@@ -93,7 +95,9 @@ export function WidgetConnect({ provider }: { provider: ConnectProvider }) {
       setShowLibraryLogin(true);
       return;
     }
-    window.location.href = provider === "lms" ? LMS_LOGIN_URL : SAINT_LOGIN_URL;
+    // The LMS-only SSO creates no ssuAI session; a signed-out visitor needs the u-SAINT login,
+    // which opens LMS too.
+    window.location.href = provider === "lms" && isAuthenticated ? LMS_LOGIN_URL : SAINT_LOGIN_URL;
   };
 
   return (
@@ -106,7 +110,7 @@ export function WidgetConnect({ provider }: { provider: ConnectProvider }) {
       <button
         type="button"
         onClick={handleConnect}
-        className="press mt-0.5 text-[12px] font-bold text-primary"
+        className="press mt-0.5 min-h-10 text-[12px] font-bold text-primary"
       >
         연결하기
       </button>

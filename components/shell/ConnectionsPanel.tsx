@@ -215,7 +215,7 @@ function ServiceCard({
 
 export function ConnectionsPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const conns = useConnections();
-  const { logout: saintLogout } = useSaintAuth();
+  const { isAuthenticated, logout: saintLogout } = useSaintAuth();
   const { logout: libraryLogout } = useLibraryAuth();
   const { toast } = useToast();
   const [showLibraryModal, setShowLibraryModal] = useState(false);
@@ -262,7 +262,8 @@ export function ConnectionsPanel({ open, onClose }: { open: boolean; onClose: ()
             desc="과제 · 강의 자료 · 대시보드"
             state={conns.lms}
             onConnect={() => {
-              window.location.href = LMS_LOGIN_URL;
+              // The LMS-only SSO creates no ssuAI session; signed out, the u-SAINT login opens both.
+              window.location.href = isAuthenticated ? LMS_LOGIN_URL : SAINT_LOGIN_URL;
             }}
             // LMS shares the u-SAINT SSO session — one login connects both, and
             // it is released together from the u-SAINT card. Say so instead of

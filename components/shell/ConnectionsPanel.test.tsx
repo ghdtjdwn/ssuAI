@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConnectionBadge } from "@/components/shell/ConnectionsPanel";
 import { ToastProvider } from "@/components/ui/toast";
@@ -128,5 +128,47 @@ describe("ConnectionBadge", () => {
     const libraryStatus = panel.getAllByText("연결됨 · 상태 미확인")[1];
     expect(libraryStatus).toHaveClass("text-primary");
     expect(screen.queryByRole("button", { name: /다시 연결/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("LMS connect", () => {
+  const originalLocation = window.location;
+  afterEach(() => {
+    Object.defineProperty(window, "location", { configurable: true, writable: true, value: originalLocation });
+  });
+
+  it.each([
+    [false, "/auth/login"],
+    [true, "/auth/login?provider=lms"],
+  ])("signed in %s goes to %s", (isAuthenticated, href) => {
+    // The LMS-only SSO creates no ssuAI session, so a signed-out visitor needs the u-SAINT login.
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      writable: true,
+      value: { href: "" } as Location,
+    });
+    vi.mocked(useSaintAuth).mockReturnValue({
+      accessToken: isAuthenticated ? "token" : null,
+      isAuthenticated,
+      isLoading: false,
+      logout: vi.fn(),
+      refresh: vi.fn(),
+      getAccessToken: vi.fn(() => null),
+      user: null,
+    });
+    vi.mocked(useConnections).mockReturnValue({
+      saint: isAuthenticated ? "connected" : "disconnected",
+      lms: "disconnected",
+      library: "disconnected",
+      count: isAuthenticated ? 1 : 0,
+      lastKnownCount: 0,
+      status: "verified",
+    });
+
+    renderBadge();
+    fireEvent.click(screen.getByRole("button", { name: /서비스 연결/ }));
+    fireEvent.click(screen.getByRole("button", { name: "LMS 연결" }));
+
+    expect(window.location.href).toBe(href);
   });
 });

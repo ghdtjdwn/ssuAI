@@ -61,3 +61,5 @@ export async function callLogout(): Promise<void> {
 // Entry points show the collection notice before the user leaves for SmartID.
 export const SAINT_LOGIN_URL = "/auth/login";
 export const LMS_LOGIN_URL = "/auth/login?provider=lms";
+// sessionStorage key: the app page to reopen after the SSO round trip.
+export const AUTH_RETURN_PATH_KEY = "ssuai_auth_return_path";

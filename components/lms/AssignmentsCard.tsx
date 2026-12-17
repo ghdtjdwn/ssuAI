@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLmsAssignments } from "@/hooks/useLmsAssignments";
 import { useSaintAuth } from "@/hooks/useSaintAuth";
-import { LMS_LOGIN_URL } from "@/lib/api/auth";
+import { LMS_LOGIN_URL, SAINT_LOGIN_URL } from "@/lib/api/auth";
 
 function AssignmentsSkeleton() {
   return (
@@ -72,7 +72,8 @@ export function AssignmentsCard() {
             <p className="text-sm text-muted-foreground">
               LMS 과제는 로그인이 필요합니다.
             </p>
-            <Button size="sm" onClick={() => (window.location.href = LMS_LOGIN_URL)}>
+            {/* The LMS-only sign-in gives no web session; u-SAINT sign-in connects both. */}
+            <Button size="sm" onClick={() => (window.location.href = SAINT_LOGIN_URL)}>
               <LogIn className="h-4 w-4" aria-hidden="true" />
               SmartID 로그인
             </Button>

@@ -13,13 +13,14 @@ vi.mock("@/hooks/useSaintAuth", () => ({
   useSaintAuth: vi.fn(),
 }));
 
-vi.mock("@/lib/api/auth", () => ({
+vi.mock("@/lib/api/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/auth")>()),
   exchangeAuthCode: vi.fn(),
 }));
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSaintAuth } from "@/hooks/useSaintAuth";
-import { exchangeAuthCode } from "@/lib/api/auth";
+import { AUTH_RETURN_PATH_KEY, exchangeAuthCode } from "@/lib/api/auth";
 
 const mockUseSearchParams = vi.mocked(useSearchParams);
 const mockUseRouter = vi.mocked(useRouter);
@@ -38,6 +39,7 @@ describe("AuthReturnPage", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    sessionStorage.clear();
     refresh = vi.fn<() => Promise<boolean>>();
     mockUseRouter.mockReturnValue({ replace } as unknown as ReturnType<typeof useRouter>);
     mockUseSaintAuth.mockReturnValue({
@@ -179,6 +181,26 @@ describe("AuthReturnPage", () => {
       expect(replace).toHaveBeenCalledWith("/");
     });
     expect(document.body.innerHTML).not.toContain("super-secret-code");
+  });
+
+  it.each([
+    ["/academics?tab=lms", "/academics?tab=lms"],
+    ["//evil.example", "/"],
+    ["/\\evil.example", "/"],
+    ["https://evil.example/", "/"],
+    ["/auth/return?code=old", "/"],
+  ])("returns to the remembered page %s as %s and forgets it", async (stored, target) => {
+    sessionStorage.setItem(AUTH_RETURN_PATH_KEY, stored);
+    mockUseSearchParams.mockReturnValue(makeParams({ code: "one-time-code" }));
+    mockExchange.mockResolvedValue({ accessToken: "a", accessTtlSeconds: 900 });
+    refresh.mockResolvedValue(true);
+
+    render(<AuthReturnPage />);
+
+    await waitFor(() => {
+      expect(replace).toHaveBeenCalledWith(target);
+    });
+    expect(sessionStorage.getItem(AUTH_RETURN_PATH_KEY)).toBeNull();
   });
 
   it("shows the generic failure message when no ok/lms_ok/code param is present", () => {

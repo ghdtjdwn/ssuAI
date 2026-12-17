@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { useSaintAuth } from "@/hooks/useSaintAuth";
-import { exchangeAuthCode } from "@/lib/api/auth";
+import { AUTH_RETURN_PATH_KEY, exchangeAuthCode } from "@/lib/api/auth";
 
 const ERROR_MESSAGES: Record<string, string> = {
   auth_failed: "유세인트 로그인에 실패했어요. 다시 시도해 주세요.",
@@ -77,7 +77,23 @@ export function AuthReturnContent() {
         if (cancelled) return;
         setRefreshSettled(true);
         if (success) {
-          router.replace("/");
+          let target = "/";
+          try {
+            const stored = sessionStorage.getItem(AUTH_RETURN_PATH_KEY);
+            sessionStorage.removeItem(AUTH_RETURN_PATH_KEY);
+            // Same-origin app paths only: "//host" and "/\host" would leave the site.
+            if (
+              stored?.startsWith("/") &&
+              !stored.startsWith("//") &&
+              !stored.startsWith("/\\") &&
+              !stored.startsWith("/auth/return")
+            ) {
+              target = stored;
+            }
+          } catch {
+            // Storage can be blocked; fall back to home.
+          }
+          router.replace(target);
         } else {
           setRefreshFailed(true);
         }
@@ -122,7 +138,7 @@ export function AuthReturnContent() {
   }
 
   if (hasReturnFlow) {
-    // success path — already redirected via router.replace("/"); component is
+    // success path — already redirected via router.replace(); component is
     // about to unmount, render a quiet placeholder.
     return null;
   }

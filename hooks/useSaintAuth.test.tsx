@@ -275,6 +275,25 @@ it("ignores a profile response that arrives after logout", async () => {
   expect(screen.getByTestId("loading").textContent).toBe("false");
 });
 
+it("shows loading only until the first answer, not during a background refresh", async () => {
+  const profile = { studentId: "A", name: "A", major: null, enrollmentStatus: null };
+  vi.mocked(refreshAccessToken).mockResolvedValueOnce({ accessToken: "token-1", accessTtlSeconds: 900 });
+  vi.mocked(fetchMe).mockResolvedValue(profile);
+  renderWithClient(<SaintAuthProvider><AuthHarness /></SaintAuthProvider>);
+  expect(screen.getByTestId("loading").textContent).toBe("true");
+  await waitFor(() => expect(screen.getByTestId("auth").textContent).toBe("true"));
+  expect(screen.getByTestId("loading").textContent).toBe("false");
+
+  const renewal = Promise.withResolvers<Awaited<ReturnType<typeof refreshAccessToken>>>();
+  vi.mocked(refreshAccessToken).mockReturnValueOnce(renewal.promise);
+  await act(async () => screen.getByRole("button", { name: "refresh" }).click());
+  expect(screen.getByTestId("loading").textContent).toBe("false");
+  expect(screen.getByTestId("name").textContent).toBe("A");
+  await act(async () => renewal.resolve({ accessToken: "token-2", accessTtlSeconds: 900 }));
+  expect(screen.getByTestId("loading").textContent).toBe("false");
+  expect(screen.getByTestId("auth").textContent).toBe("true");
+});
+
 it.each(["switch", "expired"])("clears private state on %s", async (mode) => {
   const client = new QueryClient();
   const profile = { studentId: "A", name: "A", major: null, enrollmentStatus: null };

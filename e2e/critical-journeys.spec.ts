@@ -193,10 +193,10 @@ test("채팅과 LMS 연결은 수집 안내를 거쳐 선택한 학교 로그인
   await page.goto("/");
   await page.getByRole("button", { name: /서비스 연결 0\/3/ }).click();
   await page.getByRole("button", { name: "LMS 연결", exact: true }).click();
-  await expect(page).toHaveURL(/\/auth\/login\?provider=lms$/);
-  await expect(page.getByText(/접속 기록은 1년간/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "LMS로 로그인" })).toHaveAttribute(
-    "href", "/api/auth/lms/sso-init",
+  // Signed out, LMS connects through the u-SAINT sign-in: the LMS-only one gives no web session.
+  await expect(page).toHaveURL(/\/auth\/login$/);
+  await expect(page.getByRole("link", { name: "유세인트로 로그인" })).toHaveAttribute(
+    "href", "/api/auth/saint/sso-init",
   );
 });
 
@@ -232,7 +232,7 @@ test("일회용 코드 교환 후 한 번만 로그인하고 연결 해제 시 �
   await expect(page.getByRole("button", { name: "u-SAINT 연결", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(profile).toHaveCount(0);
-  await expect(page.getByRole("img", { name: "비로그인" }).last()).toBeVisible();
+  await expect(page.getByRole("link", { name: "로그인", exact: true })).toBeVisible();
   expect(calls).toEqual([
     "POST /api/auth/exchange",
     "POST /api/auth/refresh",

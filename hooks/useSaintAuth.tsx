@@ -79,7 +79,8 @@ export function SaintAuthProvider({ children }: { children: ReactNode }) {
       return refreshInFlight.current;
     }
     const run = (async (): Promise<boolean> => {
-      setIsLoading(true);
+      // Loading is true only until the first attempt ends: renewals and retries keep the
+      // current state on screen instead of flashing skeletons or resizing the header.
       try {
         const { accessToken: newAccess, accessTtlSeconds } = await refreshAccessToken();
         if (generation.current !== current) return false;

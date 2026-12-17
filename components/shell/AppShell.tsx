@@ -6,6 +6,7 @@ import {
   GraduationCap,
   Home,
   BookOpen,
+  LogIn,
   MessageCircle,
   UserRound,
 } from "lucide-react";
@@ -14,7 +15,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { ChatWidget } from "@/components/chat/ChatWidget";
+import { Button } from "@/components/ui/button";
 import { useSaintAuth } from "@/hooks/useSaintAuth";
+import { AUTH_RETURN_PATH_KEY, SAINT_LOGIN_URL } from "@/lib/api/auth";
 import {
   cn,
   formatSeoulAcademicTermLabel,
@@ -96,6 +99,20 @@ function Avatar() {
   );
 }
 
+/** Signed out: a visible sign-in button (phones hide the connection label); otherwise the avatar. */
+function HeaderAccount() {
+  const { isAuthenticated, isLoading } = useSaintAuth();
+  if (isLoading || isAuthenticated) return <Avatar />;
+  return (
+    <Button asChild className="px-3">
+      <Link href={SAINT_LOGIN_URL}>
+        <LogIn size={16} aria-hidden />
+        로그인
+      </Link>
+    </Button>
+  );
+}
+
 function SidebarProfile() {
   const { user, isAuthenticated } = useSaintAuth();
   return (
@@ -122,6 +139,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const todayLabel = useTodayLabel();
 
   const bare = pathname.startsWith("/auth/") || pathname.startsWith("/mcp/auth/");
+
+  // Every sign-in entry leaves an app page for /auth/login, so the last app page seen is where
+  // /auth/return should bring the student back.
+  // shortcut: a query-only change on the same path is not recorded; listen to search params if one matters.
+  useEffect(() => {
+    if (bare) return;
+    try {
+      sessionStorage.setItem(AUTH_RETURN_PATH_KEY, pathname + window.location.search);
+    } catch {
+      // Storage can be blocked; the return page then opens home.
+    }
+  }, [bare, pathname]);
+
   if (bare) {
     return <>{children}</>;
   }
@@ -192,7 +222,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="flex shrink-0 items-center gap-2">
               <ConnectionBadge />
               <ThemeToggle />
-              <Avatar />
+              <HeaderAccount />
             </div>
           </div>
         </header>

@@ -1,11 +1,12 @@
 "use client";
 
 import type { LucideIcon } from "lucide-react";
-import { Armchair, CheckCircle2, Church, Clock, LogIn } from "lucide-react";
+import { Armchair, CheckCircle2, Church, Clock, LogIn, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { LibraryLoginModal } from "@/components/library/LibraryLoginModal";
+import { getErrorStateDetails } from "@/components/shared/ErrorState";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -126,15 +127,38 @@ export function PriorityCards() {
 
   // --- (a) 마감 임박 ---
   let deadlineCard: React.ReactNode;
+  const lmsError = getErrorStateDetails(lmsQ.error);
+  const lmsSessionLost =
+    lmsError?.code === "LMS_SESSION_EXPIRED" || lmsError?.code === "LMS_AUTH_FAILED";
   if (authLoading || (isAuthenticated && lmsQ.isLoading)) {
     deadlineCard = <CardSkeleton />;
-  } else if (!isAuthenticated) {
+  } else if (!isAuthenticated || lmsSessionLost) {
     deadlineCard = (
       <ConnectNudgeCard
         icon={Clock}
         title="마감 임박 과제"
         desc="LMS를 연결하면 가장 급한 마감을 골라 알려드려요."
-        onConnect={() => (window.location.href = LMS_LOGIN_URL)}
+        // The LMS-only SSO creates no ssuAI session; signed out, the u-SAINT login opens both.
+        onConnect={() =>
+          (window.location.href = isAuthenticated ? LMS_LOGIN_URL : SAINT_LOGIN_URL)
+        }
+      />
+    );
+  } else if (lmsError && !lmsQ.data) {
+    deadlineCard = (
+      <PriorityCard
+        badge="마감 임박"
+        badgeVariant="secondary"
+        icon={Clock}
+        tileClass="bg-muted text-muted-foreground"
+        title="마감 임박 과제"
+        desc="과제 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+        cta={
+          <Button variant="secondary" size="sm" className="w-full" onClick={() => void lmsQ.refetch()}>
+            <RefreshCw size={15} aria-hidden />
+            다시 시도
+          </Button>
+        }
       />
     );
   } else {
@@ -190,7 +214,7 @@ export function PriorityCards() {
     );
   } else if (zonesLoading) {
     seatCard = <CardSkeleton />;
-  } else if (bestZone) {
+  } else if (bestZone && bestZone.available > 0) {
     const tone = seatTone(bestZone.available, bestZone.total);
     seatCard = (
       <PriorityCard
@@ -205,6 +229,23 @@ export function PriorityCards() {
         cta={
           <Button asChild size="sm" className="w-full">
             <Link href="/library">좌석 예약</Link>
+          </Button>
+        }
+      />
+    );
+  } else if (bestZone) {
+    // Every space is full or closed: no "good timing" pitch and no reserve button.
+    seatCard = (
+      <PriorityCard
+        badge="좌석 현황"
+        badgeVariant="secondary"
+        icon={Armchair}
+        tileClass="bg-muted text-muted-foreground"
+        title="지금은 빈 좌석이 없어요"
+        desc="모든 열람실이 만석이거나 운영하지 않는 시간이에요."
+        cta={
+          <Button asChild variant="secondary" size="sm" className="w-full">
+            <Link href="/library">도서관 열기</Link>
           </Button>
         }
       />
