@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     type: "website",
     siteName: "ssuAI",
     locale: "ko_KR",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "ssuAI 홈 — 오늘의 브리핑과 위젯 대시보드" }],
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "ssuAI — 숭실대 생활을 한 화면에서. 학식, 도서관 좌석, 시간표·성적, LMS 과제, AI 챗봇" }],
   },
   twitter: {
     card: "summary_large_image",
