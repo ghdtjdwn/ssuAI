@@ -27,6 +27,10 @@ describe("Next.js API routing", () => {
       {
         source: "/:path*",
         headers: [
+          {
+            key: "Content-Security-Policy",
+            value: expect.stringContaining("frame-ancestors 'none'"),
+          },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           {
