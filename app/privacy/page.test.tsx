@@ -9,7 +9,7 @@ describe("PrivacyPage", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "개인정보 처리방침" })).toBeInTheDocument();
     expect(screen.getAllByRole("cell", { name: "접속 기록" })).toHaveLength(2);
-    expect(screen.getByRole("cell", { name: /u-SAINT·LMS는 로그인 후 7일/ })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: /u-SAINT·LMS는 마지막으로 갱신된 뒤 7일/ })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "180일" })).toBeInTheDocument();
     expect(screen.getByText("Google LLC (Gemini API)")).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "1년" })).toBeInTheDocument();

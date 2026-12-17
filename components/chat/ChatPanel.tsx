@@ -825,7 +825,13 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
       <p className="shrink-0 pt-1.5 text-center text-[11px] leading-4 text-subtle max-lg:peer-focus-within:hidden">
         숭실대 공식 서비스가 아닌 학생 개인 프로젝트예요. 대화는 보관되고 미국 Anthropic의 AI가 처리해요. 답이
         틀릴 수 있으니 학교 시스템에서 확인해 주세요.{" "}
-        <Link href="/privacy" className="underline underline-offset-2 hover:text-muted-foreground">
+        {/* New tab: the chat widget stays open over the page and would hide a same-tab navigation. */}
+        <Link
+          href="/privacy"
+          target="_blank"
+          rel="noopener"
+          className="underline underline-offset-2 hover:text-muted-foreground"
+        >
           개인정보 처리방침
         </Link>
       </p>
