@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, Bot, CheckCircle2, Loader2, RotateCcw, Send, Sparkles, Square, SquarePen } from "lucide-react";
+import { ArrowDown, Bot, Loader2, RotateCcw, Send, Sparkles, Square, SquarePen } from "lucide-react";
 import Link from "next/link";
 import {
   FormEvent,
@@ -238,7 +238,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
           } else if (event.type === "handoff") {
             appendStatus(`${AGENT_LABELS[event.agent.replace(/_agent$/, "")] ?? "담당"} 에이전트가 확인하고 있어요`);
           } else if (event.type === "tool") {
-            appendStatus(event.label ?? `도구 실행: ${event.name}`);
+            appendStatus(event.label && event.label !== event.name ? event.label : "정보 확인 중...");
           } else if (event.type === "interrupt") {
             finalizeAssistantMessage();
             interrupted = true;
@@ -669,19 +669,19 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
               return <HitlDoneCard key={message.id} summary={message.content} />;
             }
             if (message.isStatus) {
-              // Spinner only while this is the latest step of an active stream;
-              // finished steps settle into a check pill.
+              // A tool start is not proof of success. Keep only its name after the step ends.
               const isRunning =
                 isStreaming && !streamingContent && index === visibleMessages.length - 1;
+              const label = message.content.startsWith("도구 실행: ") ? "정보 확인 중..." : message.content;
               return (
                 <div key={message.id} className="flex justify-start" aria-live="polite">
                   <span className="inline-flex max-w-[85%] items-center gap-2 rounded-pill bg-muted px-3.5 py-2 text-[12.5px] font-medium text-muted-foreground">
-                    {isRunning ? (
+                    {isRunning && (
                       <Loader2 size={13} className="shrink-0 animate-spin text-primary" aria-hidden="true" />
-                    ) : (
-                      <CheckCircle2 size={13} className="shrink-0 text-success" aria-hidden="true" />
                     )}
-                    <span className="break-words">{message.content}</span>
+                    <span className="break-words">
+                      {isRunning ? label : label.replace(/(?:가 확인하고 있어요| 중(?:\.\.\.|…))$/, "")}
+                    </span>
                   </span>
                 </div>
               );

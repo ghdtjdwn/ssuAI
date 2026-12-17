@@ -1382,11 +1382,12 @@ describe("ChatPanel", () => {
       expect(link).toHaveAttribute("data-download-action", "lms-export");
     });
 
-    it("renders handoff and tool steps as status lines while streaming", async () => {
+    it("shows neutral step names after the reply without exposing internal tool names", async () => {
       setAuthedUser();
       await mockStream([
         { type: "handoff", agent: "library_agent", message: "좌석을 찾고 있어요" },
-        { type: "tool", name: "get_seats", label: "좌석 조회" },
+        { type: "tool", name: "get_seats", label: "좌석 조회 중..." },
+        { type: "tool", name: "get_unlisted", label: "get_unlisted" },
         { type: "text", content: "빈 자리를 찾았어요." },
         { type: "done" },
       ]);
@@ -1395,11 +1396,11 @@ describe("ChatPanel", () => {
       await screen.findByText("개인 서비스 3/3 연결 · 상태 미확인");
       submit("도서관 자리 있어?");
 
-      expect(
-        await screen.findByText("도서관 에이전트가 확인하고 있어요"),
-      ).toBeInTheDocument();
-      expect(screen.getByText("좌석 조회")).toBeInTheDocument();
       expect(await screen.findByText("빈 자리를 찾았어요.")).toBeInTheDocument();
+      expect(screen.getByText("도서관 에이전트")).toBeInTheDocument();
+      expect(screen.getByText("좌석 조회")).toBeInTheDocument();
+      expect(screen.getByText("정보 확인")).toBeInTheDocument();
+      expect(screen.queryByText(/조회 중|확인하고 있어요|get_unlisted/)).not.toBeInTheDocument();
     });
 
     it("shows a HITL approval card when the stream interrupts", async () => {

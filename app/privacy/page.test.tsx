@@ -4,6 +4,12 @@ import { describe, expect, it } from "vitest";
 import PrivacyPage from "./page";
 
 describe("PrivacyPage", () => {
+  it("records the actual academic cache change without implying advance notice", () => {
+    render(<PrivacyPage />);
+    expect(screen.getByText(/2026년 12월 17일.*10분에서 약 1시간/)).toBeInTheDocument();
+    expect(screen.getByText(/시행 7일 전에/)).toBeInTheDocument();
+  });
+
   it("states retention, overseas transfer and what is never stored", () => {
     render(<PrivacyPage />);
 
