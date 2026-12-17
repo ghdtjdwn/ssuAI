@@ -62,14 +62,14 @@ describe("McpLibraryAuthPage", () => {
     const user = userEvent.setup();
     render(<McpLibraryAuthPage />);
 
-    await user.type(screen.getByLabelText("학번"), "20221528");
+    await user.type(screen.getByLabelText("학번"), "20231234");
     await user.type(screen.getByLabelText("비밀번호 (유세인트 비밀번호)"), "mypassword");
     await user.click(screen.getByRole("button", { name: "도서관 로그인" }));
 
     await waitFor(() => {
       expect(mockComplete).toHaveBeenCalledWith({
         state: "valid-state-token",
-        loginId: "20221528",
+        loginId: "20231234",
         password: "encrypted-pw",
       });
     });
@@ -79,7 +79,7 @@ describe("McpLibraryAuthPage", () => {
     const user = userEvent.setup();
     render(<McpLibraryAuthPage />);
 
-    await user.type(screen.getByLabelText("학번"), "20221528");
+    await user.type(screen.getByLabelText("학번"), "20231234");
     await user.type(screen.getByLabelText("비밀번호 (유세인트 비밀번호)"), "mypassword");
     await user.click(screen.getByRole("button", { name: "도서관 로그인" }));
 
@@ -95,7 +95,7 @@ describe("McpLibraryAuthPage", () => {
     const user = userEvent.setup();
     render(<McpLibraryAuthPage />);
 
-    await user.type(screen.getByLabelText("학번"), "20221528");
+    await user.type(screen.getByLabelText("학번"), "20231234");
     await user.type(screen.getByLabelText("비밀번호 (유세인트 비밀번호)"), "wrong");
     await user.click(screen.getByRole("button", { name: "도서관 로그인" }));
 
@@ -111,7 +111,7 @@ describe("McpLibraryAuthPage", () => {
     const user = userEvent.setup();
     render(<McpLibraryAuthPage />);
 
-    await user.type(screen.getByLabelText("학번"), "20221528");
+    await user.type(screen.getByLabelText("학번"), "20231234");
     await user.type(screen.getByLabelText("비밀번호 (유세인트 비밀번호)"), "wrong");
     await user.click(screen.getByRole("button", { name: "도서관 로그인" }));
 
@@ -129,7 +129,7 @@ describe("McpLibraryAuthPage", () => {
     const user = userEvent.setup();
     render(<McpLibraryAuthPage />);
 
-    await user.type(screen.getByLabelText("학번"), "20221528");
+    await user.type(screen.getByLabelText("학번"), "20231234");
     await user.type(screen.getByLabelText("비밀번호 (유세인트 비밀번호)"), "pw");
     await user.click(screen.getByRole("button", { name: "도서관 로그인" }));
 
@@ -150,7 +150,7 @@ describe("McpLibraryAuthPage", () => {
     const user = userEvent.setup();
     render(<McpLibraryAuthPage />);
 
-    await user.type(screen.getByLabelText("학번"), "20221528");
+    await user.type(screen.getByLabelText("학번"), "20231234");
     await user.type(screen.getByLabelText("비밀번호 (유세인트 비밀번호)"), "secret123");
     await user.click(screen.getByRole("button", { name: "도서관 로그인" }));
 

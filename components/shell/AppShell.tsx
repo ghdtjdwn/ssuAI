@@ -48,7 +48,6 @@ const TITLES: Record<string, string> = {
   "/academics": "학사",
   "/library": "도서관",
   "/campus": "캠퍼스",
-  "/admin": "운영 대시보드",
   "/privacy": "개인정보 처리방침",
 };
 
@@ -233,6 +232,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* The chat page fills the viewport; a footer below it would scroll the whole page. */}
           {pathname === "/chat" ? null : (
             <footer className="mt-10 border-t border-hairline pt-4 text-[11.5px] text-subtle">
+              <p className="mb-1">숭실대학교 공식 서비스가 아닌 학생 개인 프로젝트예요.</p>
               <Link href="/privacy" className="hover:text-muted-foreground hover:underline">
                 개인정보 처리방침
               </Link>

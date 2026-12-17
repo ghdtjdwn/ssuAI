@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
@@ -82,7 +83,7 @@ function McpLibraryAuthContent() {
           <p className="mt-1 text-muted-foreground">
             MCP 클라이언트로 돌아가 방금 요청을 다시 실행하세요.
           </p>
-          <p className="mt-3 font-medium">🔒 입력하신 로그인 정보는 서버에 저장되지 않습니다.</p>
+          <p className="mt-3 font-medium">🔒 비밀번호는 서버에 저장되지 않습니다. 연결을 유지하는 데 필요한 도서관 로그인 세션만 암호화해 최대 7일 보관합니다.</p>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4" aria-label="도서관 MCP 로그인 폼">
@@ -101,7 +102,7 @@ function McpLibraryAuthContent() {
               autoComplete="username"
               value={loginId}
               onChange={(e) => setLoginId(e.target.value)}
-              placeholder="20221528"
+              placeholder="20231234"
               disabled={formDisabled}
               className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 sm:text-sm"
             />
@@ -140,6 +141,12 @@ function McpLibraryAuthContent() {
           </button>
         </form>
       )}
+      <p className="text-xs text-muted-foreground">
+        ssuAI는 숭실대학교 공식 서비스가 아닌 학생 개인 프로젝트입니다.{" "}
+        <Link href="/privacy" className="underline underline-offset-2">
+          개인정보 처리방침
+        </Link>
+      </p>
     </main>
   );
 }

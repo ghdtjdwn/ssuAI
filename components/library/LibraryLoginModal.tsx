@@ -125,7 +125,7 @@ export function LibraryLoginModal({ onClose }: LibraryLoginModalProps) {
                 autoComplete="username"
                 value={loginId}
                 onChange={(e) => setLoginId(e.target.value)}
-                placeholder="20221528"
+                placeholder="20231234"
                 disabled={submitting || success}
                 className={INPUT_CLASS}
               />
