@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Portal } from "@/components/ui/portal";
 import { useLibraryAuth } from "@/contexts/LibraryAuthContext";
 import { loginLibrary } from "@/lib/api/library";
+import { ApiError } from "@/lib/api/types";
 import { encryptLibraryPassword } from "@/lib/crypto";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -63,8 +64,13 @@ export function LibraryLoginModal({ onClose }: LibraryLoginModalProps) {
       await queryClient.invalidateQueries({ queryKey: ["library", "recommendations"] });
       await queryClient.invalidateQueries({ queryKey: ["library", "wait"] });
       setTimeout(onClose, MODAL_CLOSE_DELAY_MS);
-    } catch {
-      setError("로그인에 실패했습니다. 학번과 비밀번호를 확인해주세요.");
+    } catch (err) {
+      const badCredentials = err instanceof ApiError && (err.httpStatus === 400 || err.httpStatus === 401);
+      setError(
+        badCredentials
+          ? "로그인에 실패했습니다. 학번과 비밀번호를 확인해주세요."
+          : "도서관 서비스가 응답하지 않습니다. 잠시 후 다시 시도해주세요.",
+      );
     } finally {
       setSubmitting(false);
     }

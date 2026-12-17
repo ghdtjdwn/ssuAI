@@ -41,15 +41,17 @@ function EvidenceSearchPromo() {
       </p>
       <div className="mt-3 flex flex-wrap gap-1.5">
         {EXAMPLE_QUESTIONS.map((question) => (
-          <Link
+          <span
             key={question}
-            href="/chat"
-            className="press rounded-pill border border-white/25 bg-white/10 px-3 py-1 text-[11.5px] font-semibold text-white transition-colors hover:bg-white/20"
+            className="rounded-pill border border-white/25 bg-white/10 px-3 py-1 text-[11.5px] font-semibold text-white"
           >
             “{question}”
-          </Link>
+          </span>
         ))}
       </div>
+      <p className="mt-2 text-[11.5px] text-primary-100">
+        이런 질문을 챗봇에 입력해 보세요. AI 채팅은 u-SAINT 로그인 후 사용할 수 있어요.
+      </p>
       <div className="mt-4">
         <Link
           href="/chat"

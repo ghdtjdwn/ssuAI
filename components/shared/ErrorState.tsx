@@ -31,7 +31,14 @@ function userMessage(code: string, message: string) {
     case "INVALID_ENVELOPE":
       return "백엔드 응답 형식이 올바르지 않습니다.";
     case "NETWORK_ERROR":
-      return "백엔드에 연결할 수 없습니다. 서버 실행 상태를 확인해주세요.";
+      return "서버에 연결하지 못했어요. 인터넷 연결을 확인하고 잠시 후 다시 시도해주세요.";
+    // The backend's default messages for these codes are English.
+    case "INTERNAL_ERROR":
+      return "서버에 문제가 생겼어요. 잠시 후 다시 시도해주세요.";
+    case "NOT_FOUND":
+      return "요청한 내용을 찾을 수 없어요.";
+    case "METHOD_NOT_ALLOWED":
+      return "지원하지 않는 요청이에요. 잠시 후 다시 시도해주세요.";
     case "CONFIG_ERROR":
       return message || "프론트엔드 환경 설정이 누락되었습니다.";
     default:
@@ -53,7 +60,6 @@ export function ErrorState({ code, message, traceId, onRetry, className }: Error
         <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" aria-hidden="true" />
         <div className="min-w-0 space-y-1">
           <p className="text-sm font-medium text-foreground">{userMessage(code, message)}</p>
-          <p className="text-xs text-muted-foreground">{code}</p>
         </div>
       </div>
       {canRetry ? (
@@ -62,7 +68,11 @@ export function ErrorState({ code, message, traceId, onRetry, className }: Error
           다시 시도
         </Button>
       ) : null}
-      {traceId ? <p className="text-xs font-mono text-muted-foreground">traceId: {traceId}</p> : null}
+      <details className="text-xs text-muted-foreground">
+        <summary className="w-fit cursor-pointer">문의할 때 알려 주세요</summary>
+        <p className="mt-1 font-mono">{code}</p>
+        {traceId ? <p className="font-mono">traceId: {traceId}</p> : null}
+      </details>
     </div>
   );
 }

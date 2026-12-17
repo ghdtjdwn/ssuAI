@@ -36,8 +36,23 @@ describe("formatSeoulAcademicTermLabel", () => {
       "7월 1일 수요일 · 2026 여름학기",
     );
     expect(formatSeoulAcademicTermLabel(new Date("2026-12-31T15:30:00Z"))).toBe(
-      "1월 1일 금요일 · 2027 겨울학기",
+      "1월 1일 금요일 · 2026 겨울학기",
     );
+  });
+
+  // Instants are UTC; the label follows the Seoul (UTC+9) calendar date.
+  it.each([
+    ["2026-03-01T03:00:00Z", "2026 1학기"],
+    ["2026-06-30T03:00:00Z", "2026 1학기"],
+    ["2026-07-01T03:00:00Z", "2026 여름학기"],
+    ["2026-08-31T03:00:00Z", "2026 여름학기"],
+    ["2026-09-01T03:00:00Z", "2026 2학기"],
+    ["2026-12-31T14:59:00Z", "2026 2학기"],
+    ["2026-12-31T15:00:00Z", "2026 겨울학기"],
+    ["2027-02-28T14:59:00Z", "2026 겨울학기"],
+    ["2027-02-28T15:00:00Z", "2027 1학기"],
+  ])("labels %s as %s", (instant, term) => {
+    expect(formatSeoulAcademicTermLabel(new Date(instant)).split(" · ")[1]).toBe(term);
   });
 });
 

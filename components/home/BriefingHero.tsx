@@ -121,7 +121,7 @@ export function BriefingHero() {
         <div className="min-w-0">
           <span className="inline-flex items-center gap-1.5 rounded-pill bg-white/15 px-2.5 py-1 text-[11.5px] font-bold text-primary-100">
             <Sparkles size={14} className="shrink-0 text-mint-glow-soft" aria-hidden />
-            AI 오늘의 브리핑
+            오늘의 브리핑
           </span>
           <h2
             className="mt-3 text-[21px] font-extrabold tracking-[-0.02em] sm:text-[25px]"

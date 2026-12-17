@@ -81,7 +81,9 @@ export function formatSeoulAcademicTermLabel(now = new Date()) {
           ? "2학기"
           : "겨울학기";
 
-  return `${koreanHeaderDateFormatter.format(now)} · ${year} ${term}`;
+  // January–February is the winter session of the academic year that began the previous March.
+  const academicYear = month <= 2 ? year - 1 : year;
+  return `${koreanHeaderDateFormatter.format(now)} · ${academicYear} ${term}`;
 }
 
 const SAINT_TERM_NAMES = ["1학기", "여름학기", "2학기", "겨울학기"];

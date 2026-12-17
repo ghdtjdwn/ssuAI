@@ -182,13 +182,13 @@ export function HomeEditor({ open, onClose, controller }: HomeEditorProps) {
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2 rounded-[12px] border border-hairline px-3 py-3">
               <div>
-                <p className="text-[13px] font-semibold text-foreground">AI 오늘의 브리핑</p>
+                <p className="text-[13px] font-semibold text-foreground">오늘의 브리핑</p>
                 <p className="text-[11px] text-subtle">상단 히어로 카드</p>
               </div>
               <HomeSwitch
                 checked={layout.briefingOn}
                 onChange={toggleBriefing}
-                label="AI 오늘의 브리핑 표시"
+                label="오늘의 브리핑 표시"
               />
             </div>
             <div className="flex items-center justify-between gap-2 rounded-[12px] border border-hairline px-3 py-3">

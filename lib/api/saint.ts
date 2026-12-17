@@ -83,7 +83,8 @@ export function getSaintChapel(accessToken: string, year?: number, semester?: st
   const params = new URLSearchParams();
   if (year) params.set("year", String(year));
   if (semester) params.set("semester", semester);
-  const query = params.size ? `?${params}` : "";
+  // URLSearchParams.size is missing before Safari 17.
+  const query = params.toString() ? `?${params}` : "";
   return fetchJson<ChapelInfo>(`/api/saint/chapel${query}`, {
     headers: authHeader(accessToken),
   });
