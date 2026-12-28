@@ -112,39 +112,42 @@ export function NoticesCard() {
               description="현재 확인할 수 있는 공지가 없어요."
             />
           ) : (
-            <ul>
-              {data.items.slice(0, 7).map((item) => (
-                <li
-                  key={`${item.link}-${item.title}`}
-                  className="border-b border-hairline py-2.5 first:pt-0 last:border-0 last:pb-0"
-                >
-                  <a
-                    href={item.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group flex items-start justify-between gap-2.5"
+            <>
+              {data.note ? <p className="text-[11.5px] text-subtle">{data.note}</p> : null}
+              <ul>
+                {data.items.slice(0, 7).map((item) => (
+                  <li
+                    key={`${item.link}-${item.title}`}
+                    className="border-b border-hairline py-2.5 first:pt-0 last:border-0 last:pb-0"
                   >
-                    <span className="min-w-0">
-                      <span className="block text-[13px] font-medium leading-snug text-foreground group-hover:underline">
-                        {item.title}
+                    <a
+                      href={item.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group flex items-start justify-between gap-2.5"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-[13px] font-medium leading-snug text-foreground group-hover:underline">
+                          {item.title}
+                        </span>
+                        <span className="mt-1 block text-[11px] text-subtle">
+                          {item.department} · <span className="font-mono">{item.date}</span>
+                        </span>
                       </span>
-                      <span className="mt-1 block text-[11px] text-subtle">
-                        {item.department} · <span className="font-mono">{item.date}</span>
-                      </span>
-                    </span>
-                    <Badge variant={categoryBadgeVariant(item.category)} className="shrink-0">
-                      {item.category}
-                    </Badge>
-                  </a>
-                </li>
-              ))}
-            </ul>
+                      <Badge variant={categoryBadgeVariant(item.category)} className="shrink-0">
+                        {item.category}
+                      </Badge>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
           )
         )}
 
         <Button asChild variant="ghost" size="sm">
           <a
-            href="https://ssu.ac.kr/ssu/main/notice.do"
+            href="https://scatch.ssu.ac.kr/%ea%b3%b5%ec%a7%80%ec%82%ac%ed%95%ad/"
             target="_blank"
             rel="noopener noreferrer"
           >

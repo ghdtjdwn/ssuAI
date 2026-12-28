@@ -223,6 +223,8 @@ export interface NoticeListResponse {
   items: NoticeItem[];
   currentPage: number;
   totalPages: number;
+  /** With items: the list is a saved copy because the school site is down. */
+  note?: string | null;
 }
 
 export interface ChapelAttendanceEntry {
