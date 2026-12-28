@@ -7,6 +7,7 @@ import { useSaintAuth } from "@/hooks/useSaintAuth";
 import { useSaintSchedule } from "@/hooks/useSaintSchedule";
 import { useSaintSessionGuard } from "@/hooks/useSaintSessionGuard";
 import type { ScheduleEntry } from "@/lib/api/types";
+import { formatSaintTermCode } from "@/lib/utils";
 
 import { WidgetConnect, WidgetEmpty, WidgetError, WidgetFrame, WidgetSkeleton } from "./WidgetFrame";
 
@@ -53,8 +54,7 @@ export function TimetableWidget() {
             const day = i + 1;
             const dayEntries = entries
               .filter((e) => e.dayOfWeek === day)
-              .sort((a: ScheduleEntry, b: ScheduleEntry) => a.period - b.period)
-              .slice(0, 3);
+              .sort((a: ScheduleEntry, b: ScheduleEntry) => a.period - b.period);
             return (
               <div key={label} className="min-w-0 text-center">
                 <p className="mb-1.5 text-[10.5px] font-bold text-muted-foreground">{label}</p>
@@ -92,7 +92,7 @@ export function TimetableWidget() {
       headerRight={
         data ? (
           <span className="shrink-0 rounded-[6px] bg-muted px-1.5 py-0.5 text-[10.5px] text-subtle">
-            {data.currentYear}-{data.currentTerm} 기준
+            {data.currentYear}-{formatSaintTermCode(data.currentTerm)} 기준
           </span>
         ) : undefined
       }
