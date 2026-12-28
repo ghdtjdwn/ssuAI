@@ -871,7 +871,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
           rel="noopener"
           className="underline underline-offset-2 hover:text-muted-foreground"
         >
-          개인정보 처리방침
+          개인정보 처리방침(2027년 1월 4일 변경)
         </Link>
       </p>
     </section>

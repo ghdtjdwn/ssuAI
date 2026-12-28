@@ -10,6 +10,12 @@ describe("PrivacyPage", () => {
     expect(screen.getByText(/시행 7일 전에/)).toBeInTheDocument();
   });
 
+  it("announces the chat history kept in the browser seven days ahead", () => {
+    render(<PrivacyPage />);
+    expect(screen.getByText(/공고일: 2026년 12월 28일 · 시행일: 2027년 1월 4일/)).toBeInTheDocument();
+    expect(screen.getByText(/이용자의 브라우저에도 저장합니다/)).toBeInTheDocument();
+  });
+
   it("states retention, overseas transfer and what is never stored", () => {
     render(<PrivacyPage />);
 
