@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
+import type { LibraryReservationIntentView } from "@/lib/api/library";
 
 const STATUS_LABEL: Record<string, string> = {
   WAITING_FOR_SEAT: "좌석 대기 중",
@@ -29,6 +30,17 @@ const TERMINAL_STATUSES = new Set([
   "EXPIRED",
 ]);
 
+const FINISHED_VISIBLE_MS = 3 * 60 * 60 * 1000;
+
+/** The backend returns the newest intent for 30 days, so an old result must not look current. */
+function finishedLongAgo(intent: LibraryReservationIntentView): boolean {
+  return (
+    TERMINAL_STATUSES.has(intent.status) &&
+    intent.completedAt !== null &&
+    Date.now() - Date.parse(intent.completedAt) > FINISHED_VISIBLE_MS
+  );
+}
+
 function statusBadgeVariant(status: string) {
   if (status === "SUCCEEDED") return "success" as const;
   if (status === "WAITING_FOR_SEAT" || status === "RESERVING") return "warning" as const;
@@ -45,6 +57,7 @@ export function WaitStatusCard() {
     return null;
   }
   if (!intent && !isLoading) return null;
+  if (intent && finishedLongAgo(intent)) return null;
 
   const isTerminal = intent && TERMINAL_STATUSES.has(intent.status);
 
@@ -67,10 +80,14 @@ export function WaitStatusCard() {
               </div>
               <p className="text-[12px] text-muted-foreground">
                 시도 <span className="font-mono font-bold text-foreground">{intent.attemptCount}</span>회
-                {" · "}만료{" "}
-                <span className="font-mono font-bold text-foreground">
-                  {new Date(intent.expiresAt).toLocaleTimeString()}
-                </span>
+                {!isTerminal ? (
+                  <>
+                    {" · "}만료{" "}
+                    <span className="font-mono font-bold text-foreground">
+                      {new Date(intent.expiresAt).toLocaleTimeString()}
+                    </span>
+                  </>
+                ) : null}
               </p>
               {intent.outcomeMessage ? (
                 <p className="text-[12px] text-muted-foreground">{intent.outcomeMessage}</p>
@@ -84,7 +101,15 @@ export function WaitStatusCard() {
                 onClick={() => {
                   void cancelMutation
                     .mutateAsync()
-                    .then(() => toast("info", "좌석 대기를 취소했어요."))
+                    .then((result) =>
+                      // A wait the worker is already reserving comes back unchanged with HTTP 200.
+                      result.status === "CANCELLED"
+                        ? toast("info", "좌석 대기를 취소했어요.")
+                        : toast(
+                            "error",
+                            "지금 예약을 처리하고 있어 취소하지 못했어요. 잠시 후 다시 시도해 주세요.",
+                          ),
+                    )
                     .catch(() => toast("error", "대기 취소에 실패했어요. 다시 시도해주세요."));
                 }}
               >

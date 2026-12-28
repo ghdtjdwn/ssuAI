@@ -63,6 +63,7 @@ describe("useCurrentWait", () => {
       attemptCount: 0,
       nextAttemptAt: "2026-06-13T00:00:00Z",
       expiresAt: "2026-06-13T01:00:00Z",
+      completedAt: null,
       outcomeCode: null,
       outcomeMessage: null,
     };

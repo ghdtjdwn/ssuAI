@@ -6,9 +6,10 @@ import { getErrorStateDetails } from "@/components/shared/ErrorState";
 import { useSaintAuth } from "@/hooks/useSaintAuth";
 import { useSaintSchedule } from "@/hooks/useSaintSchedule";
 import { useSaintSessionGuard } from "@/hooks/useSaintSessionGuard";
+import { parseStartTime } from "@/lib/api/saint";
 import type { ScheduleEntry } from "@/lib/api/types";
 
-import { parseStartTime, seoulIsoWeekday, seoulTimeHM } from "../home-utils";
+import { seoulIsoWeekday, seoulTimeHM } from "../home-utils";
 import { WidgetConnect, WidgetEmpty, WidgetError, WidgetFrame, WidgetSkeleton } from "./WidgetFrame";
 
 function pickNextClass(entries: ScheduleEntry[]): {
@@ -17,9 +18,7 @@ function pickNextClass(entries: ScheduleEntry[]): {
 } {
   const today = seoulIsoWeekday();
   const nowHM = seoulTimeHM();
-  const todays = entries
-    .filter((e) => e.dayOfWeek === today)
-    .sort((a, b) => a.period - b.period);
+  const todays = entries.filter((e) => e.dayOfWeek === today);
   const next =
     todays.find((e) => {
       const start = parseStartTime(e.timeRange);

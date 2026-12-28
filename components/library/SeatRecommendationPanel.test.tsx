@@ -22,7 +22,9 @@ vi.mock("@/lib/api/library", () => ({
 // The modals make their own API calls; stub them so this suite stays focused on
 // the panel's own render/interaction branches.
 vi.mock("@/components/library/ReservationConfirmModal", () => ({
-  ReservationConfirmModal: () => <div data-testid="confirm-modal" />,
+  ReservationConfirmModal: ({ onSuccess }: { onSuccess: () => void }) => (
+    <button data-testid="confirm-modal" onClick={onSuccess} />
+  ),
 }));
 vi.mock("@/components/library/LibraryLoginModal", () => ({
   LibraryLoginModal: () => <div data-testid="login-modal" />,
@@ -164,5 +166,34 @@ describe("SeatRecommendationPanel", () => {
       await screen.findByText(/좌석 예약 준비 중 오류가 발생했습니다/),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("confirm-modal")).not.toBeInTheDocument();
+  });
+
+  it("shows why a taken seat was refused and refreshes the list", async () => {
+    vi.mocked(getLibrarySeatRecommendations)
+      .mockResolvedValueOnce(response([seat()]))
+      .mockResolvedValue(response([seat({ externalSeatId: "102", label: "A-13" })]));
+    vi.mocked(prepareReservation).mockRejectedValue(
+      new ApiError("VALIDATION_FAILED", "A-12번 좌석은 지금 예약할 수 없습니다.", "trace-1", 400),
+    );
+
+    render(<SeatRecommendationPanel floor={2} />, { wrapper });
+    fireEvent.click(await screen.findByRole("button", { name: "예약" }));
+
+    expect(await screen.findByText("A-13")).toBeInTheDocument();
+    expect(screen.queryByText("A-12")).not.toBeInTheDocument();
+    expect(screen.getByText("A-12번 좌석은 지금 예약할 수 없습니다.")).toBeInTheDocument();
+  });
+
+  it("refreshes the list after a confirmed reservation", async () => {
+    vi.mocked(getLibrarySeatRecommendations)
+      .mockResolvedValueOnce(response([seat()]))
+      .mockResolvedValue(response([]));
+    vi.mocked(prepareReservation).mockResolvedValue({} as never);
+
+    render(<SeatRecommendationPanel floor={2} />, { wrapper });
+    fireEvent.click(await screen.findByRole("button", { name: "예약" }));
+    fireEvent.click(await screen.findByTestId("confirm-modal"));
+
+    expect(await screen.findByText(/이용 가능한 좌석이 없습니다/)).toBeInTheDocument();
   });
 });
