@@ -36,8 +36,10 @@ import {
   AGENT_MESSAGES_KEY,
   clearAgentThread,
   getOrCreateAgentThreadId,
+  isAgentThreadUnfinished,
   loadAgentHistory,
   saveAgentHistory,
+  saveUnfinishedAgentThread,
 } from "@/lib/agentThread";
 import { isProviderUsable } from "@/lib/mcpConnections";
 import { cn, safeRandomId } from "@/lib/utils";
@@ -84,6 +86,12 @@ const UNSENT_DECISION = "요청이 전달됐는지 확인하지 못했어요. �
 const STREAM_CUT_MESSAGE = "답변이 중간에 끊겼어요. 다시 시도해 주세요.";
 // Same wording as ErrorState's NETWORK_ERROR; the browser's own text ("Failed to fetch") is English.
 const NETWORK_ERROR_MESSAGE = "서버에 연결하지 못했어요. 인터넷 연결을 확인하고 잠시 후 다시 시도해주세요.";
+// Shown on return to a conversation left mid-answer or with an approval card open. The action may
+// have been approved just before leaving, so this does not claim that it failed.
+const UNFINISHED_REQUEST = {
+  message: "이전 요청이 끝났는지 확인하지 못했어요. 결과를 확인하고, 처리되지 않았으면 다시 시도해 주세요.",
+  retryable: true,
+};
 
 interface ChatPanelProps {
   /** "page" fills the /chat route; "widget" sits in the floating window, which shows its own title. */
@@ -135,7 +143,9 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
   const [isStreaming, setIsStreaming] = useState(false);
   const [pendingInterrupt, setPendingInterrupt] = useState<InterruptData | null>(null);
   const { toast } = useToast();
-  const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
+  const [error, setError] = useState<{ message: string; retryable: boolean } | null>(() =>
+    isAgentThreadUnfinished(threadId) ? UNFINISHED_REQUEST : null,
+  );
   const [isResumingHitl, setIsResumingHitl] = useState(false);
 
   const draftRef = useRef<ChatMessage | null>(null);
@@ -156,6 +166,17 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
     isStreamingRef.current = isStreaming || isResumingHitl;
   }, [isStreaming, isResumingHitl]);
 
+  // A request left running or waiting for approval is lost with this component; leave a mark for
+  // the next mount. Only the window that set the mark clears it.
+  const unfinished =
+    ownsHistory && (isStreaming || pendingInterrupt !== null || error === UNFINISHED_REQUEST);
+  const markedUnfinishedRef = useRef(false);
+  useEffect(() => {
+    if (!unfinished && !markedUnfinishedRef.current) return;
+    markedUnfinishedRef.current = unfinished;
+    saveUnfinishedAgentThread(unfinished ? threadId : null);
+  }, [unfinished, threadId]);
+
   useEffect(() => {
     if (historyOwner && ownsHistory) saveAgentHistory({ threadId, owner: historyOwner, messages });
   }, [threadId, historyOwner, messages, ownsHistory]);
@@ -167,13 +188,21 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
       if (event.key !== AGENT_MESSAGES_KEY || isStreamingRef.current) return;
       const stored = loadAgentHistory<ChatMessage>();
       if (!stored) return;
+      if (stored.threadId !== threadId) {
+        // The approval card belongs to the conversation the other window replaced.
+        setPendingInterrupt(null);
+        pendingMcpSessionRef.current = null;
+      }
       setThreadId(stored.threadId);
       setHistoryOwner(stored.owner);
       setMessages(stored.messages);
+      if (!isAgentThreadUnfinished(stored.threadId)) {
+        setError((prev) => (prev === UNFINISHED_REQUEST ? null : prev));
+      }
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  }, [threadId]);
 
   // Follow new output only while the reader is at the bottom; scrolling up to reread
   // an earlier answer is not yanked back by every streamed token.
@@ -347,9 +376,14 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
       } catch (err) {
         // 403 = this thread is owned by a prior mcp_session (the session rotates
         // on every SSO re-login, and the thread id survives in sessionStorage).
-        // Abandon the orphaned thread, mint a fresh one, and retry once so the
-        // same user is not locked out of chat after reconnecting.
-        if (!controller.signal.aborted && err instanceof AgentStreamError && err.status === 403) {
+        // 410 = the conversation was deleted, e.g. by 새 대화 in another window.
+        // Abandon the unusable thread, mint a fresh one, and retry once so the
+        // same user is not locked out of chat.
+        if (
+          !controller.signal.aborted &&
+          err instanceof AgentStreamError &&
+          (err.status === 403 || err.status === 410)
+        ) {
           clearAgentThread();
           activeThread = getOrCreateAgentThreadId();
           setThreadId(activeThread);
@@ -527,6 +561,7 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
   }
 
   const visibleMessages = hydrated && ownsHistory ? messages : [];
+  const visibleError = error === UNFINISHED_REQUEST && !(hydrated && ownsHistory) ? null : error;
   const hasText = Boolean(draft?.content.trim());
   const threadMessages = draft && hasText ? [...visibleMessages, draft] : visibleMessages;
   const isIdle = isAuthenticated && !isStreaming && !pendingInterrupt;
@@ -706,15 +741,15 @@ function ChatSession({ variant = "page" }: ChatPanelProps) {
             />
           ) : null}
 
-          {error ? (
+          {visibleError ? (
             <div className="flex flex-wrap items-center justify-start gap-2">
               <p
                 role="alert"
                 className="max-w-full break-words rounded-control border border-danger/30 bg-danger-bg px-3.5 py-2.5 text-[13px] font-medium text-danger"
               >
-                {error.message}
+                {visibleError.message}
               </p>
-              {isIdle && error.retryable ? (
+              {isIdle && visibleError.retryable ? (
                 <button
                   type="button"
                   onClick={retryLastMessage}

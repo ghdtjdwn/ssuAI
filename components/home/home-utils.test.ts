@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { todaySuggestion } from "./home-utils";
+import type { GraduationStatus } from "@/lib/api/types";
+
+import { findRequirement, todaySuggestion } from "./home-utils";
 
 const BASE = {
   nearestDeadline: null,
@@ -8,6 +10,20 @@ const BASE = {
   bestSeat: null,
   isAuthenticated: true,
 } as const;
+
+describe("findRequirement", () => {
+  const chapel = { name: "채플이수", category: "채플", satisfied: false };
+  const status = (requirement: GraduationStatus["requirements"][number]) =>
+    ({ requirements: [requirement] }) as GraduationStatus;
+
+  it("treats a requirement the backend could not count as unknown, not completed", () => {
+    const uncounted = { ...chapel, required: null, completed: null, remaining: null };
+    expect(findRequirement(status(uncounted), "채플")).toBeUndefined();
+
+    const counted = { ...chapel, required: 6, completed: 3, remaining: 3 };
+    expect(findRequirement(status(counted), "채플")).toEqual(counted);
+  });
+});
 
 describe("todaySuggestion", () => {
   it("returns null for anonymous visitors", () => {

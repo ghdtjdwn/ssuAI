@@ -228,7 +228,7 @@ describe("ChatPanel", () => {
     });
   });
 
-  it("self-heals a 403 by abandoning the orphaned thread and retrying once", async () => {
+  it.each([403, 410])("self-heals a %i by abandoning the unusable thread and retrying once", async (status) => {
     // A stale thread from a prior mcp_session is now owned by someone else.
     localStorage.setItem(THREAD_ID_KEY, "stale-thread");
     setLibraryAuthState({ isConnected: true });
@@ -250,9 +250,9 @@ describe("ChatPanel", () => {
     vi.mocked(readAgentStream).mockImplementation(async function* () {
       yield { type: "done" } as never;
     });
-    // First call 403s (owner mismatch); the retry with a fresh thread succeeds.
+    // First call fails (403 owner mismatch, 410 deleted); the retry with a fresh thread succeeds.
     vi.mocked(startAgentStream)
-      .mockRejectedValueOnce(new AgentStreamError("/agent/stream", 403))
+      .mockRejectedValueOnce(new AgentStreamError("/agent/stream", status))
       .mockResolvedValueOnce({} as Response);
 
     renderChat();
@@ -272,10 +272,8 @@ describe("ChatPanel", () => {
     expect(vi.mocked(startAgentStream).mock.calls[0][3]).toBe(true);
     expect(vi.mocked(startAgentStream).mock.calls[1][3]).toBe(true);
     expect(localStorage.getItem(THREAD_ID_KEY)).toBe(retryThread);
-    // The 403 was healed, so no error surfaces to the user.
-    expect(
-      screen.queryByText(/returned 403/),
-    ).not.toBeInTheDocument();
+    // The failure was healed, so no error surfaces to the user.
+    expect(screen.queryByText(/agent\/stream returned/)).not.toBeInTheDocument();
   });
 
   it("tells the user to sign in again when the chat request is rejected with 401", async () => {
@@ -1420,6 +1418,27 @@ describe("ChatPanel", () => {
       expect(localStorage.getItem("ssuagent_messages")).not.toContain("좌석 조회 중");
     });
 
+    it("drops the approval card when another window starts a new conversation", async () => {
+      setAuthedUser();
+      await mockStream([{ type: "interrupt", data: { type: "approval", action_id: 7 } }]);
+
+      renderChat();
+      await screen.findByText("개인 서비스 3/3 연결 · 상태 미확인");
+      submit("자리 예약해줘");
+      expect(await screen.findByText("승인이 필요한 작업이에요")).toBeInTheDocument();
+
+      const stored = JSON.parse(localStorage.getItem("ssuagent_messages") ?? "{}");
+      localStorage.setItem(
+        "ssuagent_messages",
+        JSON.stringify({ ...stored, threadId: "thread-from-other-window", messages: [] }),
+      );
+      fireEvent(window, new StorageEvent("storage", { key: "ssuagent_messages" }));
+
+      await waitFor(() =>
+        expect(screen.queryByText("승인이 필요한 작업이에요")).not.toBeInTheDocument(),
+      );
+    });
+
     it("shows a HITL approval card when the stream interrupts", async () => {
       setAuthedUser();
       await mockStream([
@@ -1443,6 +1462,49 @@ describe("ChatPanel", () => {
       expect(
         screen.getByPlaceholderText("위 요청을 승인하거나 취소해주세요"),
       ).toBeInTheDocument();
+    });
+
+    it("tells the student on return that a request with an open approval card is unfinished", async () => {
+      setAuthedUser();
+      await mockStream([
+        { type: "text", content: "3층 12번 좌석을 찾았어요." },
+        { type: "interrupt", data: { type: "approval", action_id: 7 } },
+      ]);
+      const first = renderChat();
+      await screen.findByText("개인 서비스 3/3 연결 · 상태 미확인");
+      submit("자리 예약해줘");
+      await screen.findByText("승인이 필요한 작업이에요");
+      first.unmount();
+
+      // Leaving again without acting keeps the notice.
+      renderChat().unmount();
+      const back = renderChat();
+      expect(await screen.findByRole("alert")).toHaveTextContent("이전 요청이 끝났는지 확인하지 못했어요");
+
+      await mockStream([{ type: "text", content: "예약을 취소했어요." }, { type: "done" }]);
+      fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+      expect(await screen.findByText("예약을 취소했어요.")).toBeInTheDocument();
+      expect(vi.mocked(startAgentStream).mock.calls.at(-1)?.[0]).toBe("자리 예약해줘");
+
+      back.unmount();
+      renderChat();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("tells the student on return that an answer was still streaming", async () => {
+      setAuthedUser();
+      vi.mocked(readAgentStream).mockImplementation(async function* () {
+        yield { type: "text", content: "찾는 중" } as never;
+        await new Promise(() => {});
+      });
+      const first = renderChat();
+      await screen.findByText("개인 서비스 3/3 연결 · 상태 미확인");
+      submit("오늘 학식 뭐야?");
+      await screen.findByText("찾는 중");
+      first.unmount();
+
+      renderChat();
+      expect(await screen.findByRole("alert")).toHaveTextContent("이전 요청이 끝났는지 확인하지 못했어요");
     });
 
     it("surfaces a stream error event as an alert", async () => {

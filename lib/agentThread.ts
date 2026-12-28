@@ -16,6 +16,8 @@ import { safeRandomId } from "@/lib/utils";
  */
 export const AGENT_THREAD_ID_KEY = "ssuagent_thread_id";
 export const AGENT_MESSAGES_KEY = "ssuagent_messages";
+// Separate from the messages: another window rewrites those whenever it adopts them.
+const AGENT_UNFINISHED_KEY = "ssuagent_unfinished";
 // Keeps localStorage small; older turns stay in the agent's own thread state.
 const MAX_STORED_MESSAGES = 100;
 
@@ -69,11 +71,32 @@ export function saveAgentHistory<T>(history: StoredAgentHistory<T>): void {
   }
 }
 
+/** Whether the last request of this thread was still running or waiting for approval. */
+export function isAgentThreadUnfinished(threadId: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(AGENT_UNFINISHED_KEY) === threadId;
+  } catch {
+    return false;
+  }
+}
+
+/** Marks the thread with an unfinished request; null once it is settled. */
+export function saveUnfinishedAgentThread(threadId: string | null): void {
+  try {
+    if (threadId) localStorage.setItem(AGENT_UNFINISHED_KEY, threadId);
+    else localStorage.removeItem(AGENT_UNFINISHED_KEY);
+  } catch {
+    // Without storage only the notice after leaving the chat is lost.
+  }
+}
+
 export function clearAgentThread(): void {
   if (typeof window === "undefined") return;
   try {
     localStorage.removeItem(AGENT_THREAD_ID_KEY);
     localStorage.removeItem(AGENT_MESSAGES_KEY);
+    localStorage.removeItem(AGENT_UNFINISHED_KEY);
   } catch {
     // Browsers can deny storage access independently of cookie access.
   }

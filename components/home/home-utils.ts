@@ -1,4 +1,4 @@
-import type { GraduationRequirementItem, GraduationStatus } from "@/lib/api/types";
+import type { CountedRequirement, GraduationRequirementItem, GraduationStatus } from "@/lib/api/types";
 import { getSeoulDateString } from "@/lib/utils";
 
 /** Calendar-day difference (Seoul) from today to the given date. Positive = future. */
@@ -52,13 +52,19 @@ export function parseStartTime(timeRange: string): string | null {
   return `${m[1].padStart(2, "0")}:${m[2]}`;
 }
 
+function isCounted(r: GraduationRequirementItem): r is CountedRequirement {
+  return r.required !== null;
+}
+
+/** The matching requirement, or undefined when it has no counts to show. */
 export function findRequirement(
   data: GraduationStatus | undefined,
   keyword: string,
-): GraduationRequirementItem | undefined {
-  return data?.requirements.find(
+): CountedRequirement | undefined {
+  const match = data?.requirements.find(
     (r) => r.name.includes(keyword) || r.category.includes(keyword),
   );
+  return match && isCounted(match) ? match : undefined;
 }
 
 /**
@@ -68,8 +74,8 @@ export function findRequirement(
  */
 export function findMajorRequirement(
   data: GraduationStatus | undefined,
-): GraduationRequirementItem | undefined {
-  const candidates = data?.requirements.filter(
+): CountedRequirement | undefined {
+  const candidates = data?.requirements.filter(isCounted).filter(
     (r) => r.name.includes("전공") || r.category.includes("전공"),
   );
   if (!candidates || candidates.length === 0) return undefined;

@@ -75,7 +75,7 @@ export function GraduationWidget() {
                 key={r.name}
                 className="rounded-[6px] bg-warning-bg px-2 py-0.5 font-mono text-[10.5px] font-semibold text-warning"
               >
-                {r.name} {r.completed}/{r.required}
+                {r.required === null ? r.name : `${r.name} ${r.completed}/${r.required}`}
               </span>
             ))
           )}

@@ -13,6 +13,7 @@ import { useSaintAuth } from "@/hooks/useSaintAuth";
 import { useSaintGraduation } from "@/hooks/useSaintGraduation";
 import { useSaintSessionGuard } from "@/hooks/useSaintSessionGuard";
 import { SAINT_LOGIN_URL } from "@/lib/api/auth";
+import type { CountedRequirement } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
 function GraduationSkeleton() {
@@ -34,8 +35,8 @@ export function GraduationCard() {
 
   // Credit-like requirements (전공, 전공필수, 채플…) render as progress bars;
   // boolean-ish ones (논문, 확정신고…) render as unmet badges below.
-  const creditRequirements = data?.requirements.filter((r) => r.required > 1) ?? [];
-  const unmetFlags = data?.requirements.filter((r) => !r.satisfied && r.required <= 1) ?? [];
+  const creditRequirements = data?.requirements.filter((r): r is CountedRequirement => (r.required ?? 0) > 1) ?? [];
+  const unmetFlags = data?.requirements.filter((r) => !r.satisfied && (r.required ?? 0) <= 1) ?? [];
 
   return (
     <Card className="h-full">

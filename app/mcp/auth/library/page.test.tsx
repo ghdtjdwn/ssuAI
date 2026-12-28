@@ -101,12 +101,12 @@ describe("McpLibraryAuthPage", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent(
-        "학번 또는 비밀번호가 올바르지 않습니다. 다시 입력해 주세요.",
+        "학번 또는 비밀번호가 올바르지 않습니다. MCP 클라이언트에서 start_auth를 다시 호출해 주세요.",
       );
     });
   });
 
-  it("form remains enabled after AUTH_FAILED so user can retry without start_auth", async () => {
+  it("disables the form after AUTH_FAILED because the one-time state is used up", async () => {
     mockComplete.mockRejectedValue(new ApiError("AUTH_FAILED", "auth failed", "", 401));
     const user = userEvent.setup();
     render(<McpLibraryAuthPage />);
@@ -119,9 +119,24 @@ describe("McpLibraryAuthPage", () => {
       expect(screen.getByRole("alert")).toBeInTheDocument();
     });
 
-    expect(screen.getByLabelText("학번")).not.toBeDisabled();
-    expect(screen.getByLabelText("비밀번호 (유세인트 비밀번호)")).not.toBeDisabled();
-    expect(screen.getByRole("button", { name: "도서관 로그인" })).not.toBeDisabled();
+    expect(screen.getByLabelText("학번")).toBeDisabled();
+    expect(screen.getByLabelText("비밀번호 (유세인트 비밀번호)")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "도서관 로그인" })).toBeDisabled();
+  });
+
+  it.each([
+    ["STATE_ALREADY_USED", "start_auth를 다시 호출해 주세요"],
+    ["LOGIN_IN_PROGRESS", "방금 요청을 다시 실행하세요"],
+  ])("tells the user the next step after %s", async (code, nextStep) => {
+    mockComplete.mockRejectedValue(new ApiError(code, "failed", "", 400));
+    const user = userEvent.setup();
+    render(<McpLibraryAuthPage />);
+
+    await user.type(screen.getByLabelText("학번"), "20231234");
+    await user.type(screen.getByLabelText("비밀번호 (유세인트 비밀번호)"), "pw");
+    await user.click(screen.getByRole("button", { name: "도서관 로그인" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(nextStep);
   });
 
   it("shows invalid state error when server rejects state", async () => {

@@ -12,9 +12,12 @@ import { formatCount } from "@/lib/utils";
 
 import { WidgetConnect, WidgetEmpty, WidgetError, WidgetFrame, WidgetSkeleton } from "./WidgetFrame";
 
-function latestTwo(entries: ScholarshipEntry[]): ScholarshipEntry[] {
+// Names the backend sends, in the order the terms run within a year.
+const TERMS = ["1학기", "여름학기", "2학기", "겨울학기"];
+
+export function latestTwo(entries: ScholarshipEntry[]): ScholarshipEntry[] {
   return [...entries]
-    .sort((a, b) => b.year - a.year || b.semester.localeCompare(a.semester))
+    .sort((a, b) => b.year - a.year || TERMS.indexOf(b.semester) - TERMS.indexOf(a.semester))
     .slice(0, 2);
 }
 
