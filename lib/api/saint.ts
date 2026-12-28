@@ -29,7 +29,22 @@ type ScheduleWire = Omit<ScheduleResponse, "terms"> & {
   terms: { year: number; term: number; entries: CourseScheduleWire[] }[];
 };
 
-/** Flattens grouped courses into one entry per weekly meeting, the shape every view renders. */
+/** First "HH:MM" found in a schedule timeRange string. */
+export function parseStartTime(timeRange: string): string | null {
+  const m = timeRange.match(/(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  return `${m[1].padStart(2, "0")}:${m[2]}`;
+}
+
+/** Orders meetings by day, then start time; meetings without a time go last in their day. */
+function compareByStart(a: ScheduleEntry, b: ScheduleEntry): number {
+  return (
+    a.dayOfWeek - b.dayOfWeek ||
+    (parseStartTime(a.timeRange) ?? "99:99").localeCompare(parseStartTime(b.timeRange) ?? "99:99")
+  );
+}
+
+/** Flattens grouped courses into one entry per weekly meeting in time order, the shape every view renders. */
 export function flattenSchedule(wire: ScheduleWire): ScheduleResponse {
   return {
     ...wire,
@@ -40,7 +55,7 @@ export function flattenSchedule(wire: ScheduleWire): ScheduleResponse {
           (meeting): ScheduleEntry => ({
             dayOfWeek: meeting.dayOfWeek,
             dayLabel: meeting.dayLabel,
-            // Unparseable time ranges have no period; sort them after the numbered ones.
+            // The backend numbers only some start times, so order by timeRange, never by period.
             period: meeting.period ?? 99,
             timeRange: meeting.timeRange,
             course: course.course,
@@ -48,7 +63,7 @@ export function flattenSchedule(wire: ScheduleWire): ScheduleResponse {
             room: meeting.room ?? "",
           }),
         ),
-      ),
+      ).sort(compareByStart),
     })),
   };
 }

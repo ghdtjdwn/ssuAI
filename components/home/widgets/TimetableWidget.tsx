@@ -6,7 +6,6 @@ import { getErrorStateDetails } from "@/components/shared/ErrorState";
 import { useSaintAuth } from "@/hooks/useSaintAuth";
 import { useSaintSchedule } from "@/hooks/useSaintSchedule";
 import { useSaintSessionGuard } from "@/hooks/useSaintSessionGuard";
-import type { ScheduleEntry } from "@/lib/api/types";
 import { formatSaintTermCode } from "@/lib/utils";
 
 import { WidgetConnect, WidgetEmpty, WidgetError, WidgetFrame, WidgetSkeleton } from "./WidgetFrame";
@@ -52,9 +51,7 @@ export function TimetableWidget() {
         <div className="grid grid-cols-5 gap-1.5">
           {DAY_LABELS.map((label, i) => {
             const day = i + 1;
-            const dayEntries = entries
-              .filter((e) => e.dayOfWeek === day)
-              .sort((a: ScheduleEntry, b: ScheduleEntry) => a.period - b.period);
+            const dayEntries = entries.filter((e) => e.dayOfWeek === day);
             return (
               <div key={label} className="min-w-0 text-center">
                 <p className="mb-1.5 text-[10.5px] font-bold text-muted-foreground">{label}</p>

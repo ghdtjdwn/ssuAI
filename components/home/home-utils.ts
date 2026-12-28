@@ -45,13 +45,6 @@ export function seoulIsoWeekday(now = new Date()): number {
   return day === 0 ? 7 : day;
 }
 
-/** First "HH:MM" found in a schedule timeRange string. */
-export function parseStartTime(timeRange: string): string | null {
-  const m = timeRange.match(/(\d{1,2}):(\d{2})/);
-  if (!m) return null;
-  return `${m[1].padStart(2, "0")}:${m[2]}`;
-}
-
 function isCounted(r: GraduationRequirementItem): r is CountedRequirement {
   return r.required !== null;
 }

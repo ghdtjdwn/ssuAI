@@ -72,9 +72,6 @@ function groupByDay(entries: ScheduleEntry[]): Map<number, ScheduleEntry[]> {
     list.push(entry);
     map.set(entry.dayOfWeek, list);
   }
-  for (const list of map.values()) {
-    list.sort((a, b) => a.period - b.period);
-  }
   return map;
 }
 

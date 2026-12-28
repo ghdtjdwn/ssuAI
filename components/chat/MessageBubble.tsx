@@ -41,7 +41,10 @@ function CopyButton({ text }: { text: string }) {
 
 const LINK_PATTERN =
   /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]+)/g;
-const BARE_URL_TRAILING_PUNCTUATION = /[),.!?;:}\]]+$/;
+// Also trims Markdown markers and a Korean particle glued to the address. Only known particles:
+// Soongsil URLs contain raw Hangul (".../2026-1학기"), so other Hangul stays in the link.
+const BARE_URL_TRAILING_TEXT =
+  /(?:[),.!?;:}\]*`]|(?<=[A-Za-z0-9*`)])(?:에서는|에서도|에서|에는|에도|에|으로|로|을|를|은|는|이|가|와|과|도|의|입니다|이에요|예요))+$/;
 const LMS_EXPORT_PATH = /^\/api\/lms\/exports\/[^/]+\/download$/;
 const DEFAULT_SSUMCP_ORIGIN = "https://ssumcp.duckdns.org";
 
@@ -137,7 +140,7 @@ function renderAssistantContent(content: string): ReactNode[] {
     let candidate = rawCandidate;
     let trailing = "";
     if (!markdownLabel) {
-      const trailingMatch = candidate.match(BARE_URL_TRAILING_PUNCTUATION);
+      const trailingMatch = candidate.match(BARE_URL_TRAILING_TEXT);
       if (trailingMatch) {
         trailing = trailingMatch[0];
         candidate = candidate.slice(0, -trailing.length);

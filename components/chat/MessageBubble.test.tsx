@@ -44,6 +44,23 @@ describe("MessageBubble links", () => {
     ).toHaveAttribute("href", downloadUrl);
   });
 
+  it.each([
+    ["https://scatch.ssu.ac.kr/foo에서 확인하세요", "https://scatch.ssu.ac.kr/foo", "에서 확인하세요"],
+    ["https://lib.ssu.ac.kr입니다.", "https://lib.ssu.ac.kr/", "입니다."],
+    ["**https://lib.ssu.ac.kr/a**", "https://lib.ssu.ac.kr/a", "**"],
+    ["**https://lib.ssu.ac.kr/a**에서", "https://lib.ssu.ac.kr/a", "**에서"],
+    ["(https://lib.ssu.ac.kr/a)에서는", "https://lib.ssu.ac.kr/a", ")에서는"],
+    ["https://lib.ssu.ac.kr/a와", "https://lib.ssu.ac.kr/a", "와"],
+    // Soongsil pages have raw Hangul paths; those must stay whole.
+    ["https://ssu.ac.kr/학사/학사일정/", encodeURI("https://ssu.ac.kr/학사/학사일정/"), ""],
+    ["https://ssu.ac.kr/학사/2026-1학기", encodeURI("https://ssu.ac.kr/학사/2026-1학기"), ""],
+  ])("links only the address in %s", (content, href, textAfter) => {
+    const { container } = render(<MessageBubble role="assistant" content={content} />);
+
+    expect(screen.getByRole("link")).toHaveAttribute("href", href);
+    expect(container.textContent).toContain(`열기${textAfter}`);
+  });
+
   it("does not activate unsafe or user-authored links", () => {
     const { rerender } = render(
       <MessageBubble role="assistant" content="[열기](javascript:alert(1))" />,

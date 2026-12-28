@@ -210,6 +210,7 @@ export interface LibraryReservationIntentView {
   attemptCount: number;
   nextAttemptAt: string;
   expiresAt: string;
+  completedAt: string | null;
   outcomeCode: string | null;
   outcomeMessage: string | null;
 }

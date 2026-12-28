@@ -73,6 +73,10 @@ export function SeatRecommendationPanel({
     } catch (err) {
       if (err instanceof ApiError && err.code === "LIBRARY_SESSION_REQUIRED") {
         setShowLoginModal(true);
+      } else if (err instanceof ApiError && err.code === "VALIDATION_FAILED") {
+        // The seat is no longer reservable: say why and drop it from the list.
+        setErrorMessage(err.message);
+        void refetch();
       } else {
         setErrorMessage("좌석 예약 준비 중 오류가 발생했습니다. 다시 시도해주세요.");
       }
@@ -172,6 +176,8 @@ export function SeatRecommendationPanel({
           onClose={() => setPendingAction(null)}
           onSuccess={() => {
             setPendingAction(null);
+            // Not in useConfirmReservation: an emptied list would unmount the modal mid-success.
+            void refetch();
             onReservationSuccess?.();
           }}
         />
