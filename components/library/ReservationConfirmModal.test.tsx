@@ -81,6 +81,20 @@ describe("ReservationConfirmModal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("does not offer 취소 while the reservation is being confirmed", () => {
+    vi.mocked(confirmReservation).mockReturnValue(new Promise(() => {}));
+
+    const { onClose } = renderModal();
+    fireEvent.click(screen.getByRole("button", { name: "예약 확정" }));
+
+    return waitFor(() => {
+      const cancel = screen.getByRole("button", { name: "취소" });
+      expect(cancel).toBeDisabled();
+      fireEvent.click(cancel);
+      expect(onClose).not.toHaveBeenCalled();
+    });
+  });
+
   it("renders the failure message and does not close on a genuine failure", async () => {
     vi.mocked(confirmReservation).mockResolvedValue({
       status: "FAILED_RACE",
