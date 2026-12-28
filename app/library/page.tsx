@@ -18,7 +18,12 @@ import { useLibraryAuth } from "@/contexts/LibraryAuthContext";
 import { isLibraryAuthError, useRegisterWait } from "@/hooks/useLibraryReservation";
 import { useLibrarySeatSse } from "@/hooks/useLibrarySeatSse";
 import { useLibrarySeatStatus } from "@/hooks/useLibrarySeatStatus";
-import type { LibraryFloorCode, LibrarySeatItem, LibrarySeatZone } from "@/lib/api/types";
+import {
+  ApiError,
+  type LibraryFloorCode,
+  type LibrarySeatItem,
+  type LibrarySeatZone,
+} from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
 type LibView = "overview" | "space" | "all";
@@ -237,6 +242,8 @@ export default function LibraryPage() {
     } catch (err) {
       if (isLibraryAuthError(err)) {
         setShowLoginModal(true);
+      } else if (err instanceof ApiError && err.code === "ACTIVE_WAIT_EXISTS") {
+        toast("error", "이미 등록한 좌석 대기가 있어요. 아래에서 취소한 뒤 다시 등록해 주세요.");
       } else {
         toast("error", "좌석 대기 등록에 실패했어요. 잠시 후 다시 시도해주세요.");
       }
