@@ -25,6 +25,13 @@ export function upcomingDeadlines(items: AssignmentItem[], limit: number): DueIt
     .map(({ item, dday }) => ({ ...item, dday }));
 }
 
+/** Items `upcomingDeadlines` leaves out (no due date, or past it) are still unsubmitted. */
+export function noUpcomingDeadlineText(unsubmittedCount: number): string {
+  return unsubmittedCount > 0
+    ? `마감일이 없거나 지난 미제출 과제가 ${unsubmittedCount}건 있어요`
+    : "미제출 과제가 없어요";
+}
+
 export function DeadlineWidget() {
   const { accessToken, isAuthenticated, isLoading: authLoading } = useSaintAuth();
   const { data, error, isLoading, refetch } = useLmsAssignments(accessToken);
@@ -43,7 +50,10 @@ export function DeadlineWidget() {
     const due = upcomingDeadlines(data.items, 3);
     body =
       due.length === 0 ? (
-        <WidgetEmpty title="다가오는 마감이 없어요" sub="미제출 과제가 없어요" />
+        <WidgetEmpty
+          title="다가오는 마감이 없어요"
+          sub={noUpcomingDeadlineText(data.items.length)}
+        />
       ) : (
         <div className="flex flex-col gap-2">
           {due.map((item, i) => (

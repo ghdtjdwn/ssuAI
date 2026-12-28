@@ -23,7 +23,7 @@ import {
   seatTone,
   seatToneTextClass,
 } from "./home-utils";
-import { upcomingDeadlines } from "./widgets/DeadlineWidget";
+import { noUpcomingDeadlineText, upcomingDeadlines } from "./widgets/DeadlineWidget";
 import { useLibraryZones } from "./useLibraryZones";
 
 interface PriorityCardProps {
@@ -162,7 +162,8 @@ export function PriorityCards() {
       />
     );
   } else {
-    const soonest = upcomingDeadlines(lmsQ.data?.items ?? [], 1)[0];
+    const unsubmitted = lmsQ.data?.items ?? [];
+    const soonest = upcomingDeadlines(unsubmitted, 1)[0];
     if (soonest) {
       const due = soonest.dueDate ? formatMonthDay(soonest.dueDate) : null;
       deadlineCard = (
@@ -190,7 +191,11 @@ export function PriorityCards() {
           icon={CheckCircle2}
           tileClass="bg-success-bg text-success"
           title="다가오는 마감이 없어요"
-          desc="미제출 과제가 없어요. 오늘은 여유롭게 보내도 좋아요."
+          desc={
+            unsubmitted.length > 0
+              ? `${noUpcomingDeadlineText(unsubmitted.length)}.`
+              : "미제출 과제가 없어요. 오늘은 여유롭게 보내도 좋아요."
+          }
           cta={
             <Button asChild variant="secondary" size="sm" className="w-full">
               <Link href="/academics">LMS 현황 보기</Link>

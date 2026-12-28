@@ -100,6 +100,29 @@ describe("PriorityCards deadline card", () => {
   });
 });
 
+describe("PriorityCards with no upcoming deadline", () => {
+  const item = { courseName: "자료구조", title: "과제 1", dueDate: null };
+
+  it("mentions unsubmitted work that has no due date", () => {
+    signIn(true);
+    lms({ data: { items: [item] } });
+    render(<PriorityCards />);
+
+    expect(screen.getByText("다가오는 마감이 없어요")).toBeInTheDocument();
+    expect(
+      screen.getByText("마감일이 없거나 지난 미제출 과제가 1건 있어요."),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing is unsubmitted only for an empty list", () => {
+    signIn(true);
+    lms({ data: { items: [] } });
+    render(<PriorityCards />);
+
+    expect(screen.getByText(/^미제출 과제가 없어요/)).toBeInTheDocument();
+  });
+});
+
 describe("PriorityCards seat card", () => {
   it("does not pitch a reservation when no seat is free", () => {
     signIn(false);
