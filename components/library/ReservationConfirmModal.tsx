@@ -133,7 +133,12 @@ export function ReservationConfirmModal({
                 <p className="mt-3 text-sm font-medium text-danger">{errorMessage}</p>
               ) : null}
               <div className="mt-6 flex gap-3">
-                <Button variant="secondary" onClick={handleCancel} className="flex-1">
+                <Button
+                  variant="secondary"
+                  onClick={handleCancel}
+                  disabled={confirm.isPending}
+                  className="flex-1"
+                >
                   취소
                 </Button>
                 <Button
