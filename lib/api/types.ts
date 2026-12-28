@@ -263,10 +263,17 @@ export interface ChapelInfo {
 export interface GraduationRequirementItem {
   name: string;
   category: string;
+  /** All three are null for a pass/fail item, or when the backend could not count it. */
+  required: number | null;
+  completed: number | null;
+  remaining: number | null;
+  satisfied: boolean;
+}
+
+export interface CountedRequirement extends GraduationRequirementItem {
   required: number;
   completed: number;
   remaining: number;
-  satisfied: boolean;
 }
 
 export interface GraduationStatus {

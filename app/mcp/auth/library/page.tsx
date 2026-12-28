@@ -8,21 +8,20 @@ import { completeMcpLibraryAuth } from "@/lib/api/library";
 import { encryptLibraryPassword } from "@/lib/crypto";
 import { ApiError } from "@/lib/api/types";
 
-type PageState = "idle" | "submitting" | "success" | "auth_failed" | "invalid_state" | "server_error";
+type PageState = "idle" | "submitting" | "success" | "invalid_state" | "server_error";
 
 function errorMessageForCode(code: string): string {
   switch (code) {
     case "INVALID_STATE":
       return "인증 요청이 만료되었거나 유효하지 않습니다. MCP 클라이언트에서 start_auth를 다시 호출해 주세요.";
     case "AUTH_FAILED":
-      return "학번 또는 비밀번호가 올바르지 않습니다. 다시 입력해 주세요.";
+      return "학번 또는 비밀번호가 올바르지 않습니다. MCP 클라이언트에서 start_auth를 다시 호출해 주세요.";
+    case "LOGIN_IN_PROGRESS":
+      // A new start_auth here could supersede the login that is about to succeed.
+      return "로그인을 처리하고 있습니다. 잠시 후 MCP 클라이언트로 돌아가 방금 요청을 다시 실행하세요.";
     default:
-      return "로그인 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.";
+      return "로그인 중 오류가 발생했습니다. MCP 클라이언트에서 start_auth를 다시 호출해 주세요.";
   }
-}
-
-function isRetryable(pageState: PageState): boolean {
-  return pageState === "idle" || pageState === "auth_failed";
 }
 
 function McpLibraryAuthContent() {
@@ -49,11 +48,12 @@ function McpLibraryAuthContent() {
     } catch (err) {
       const code = err instanceof ApiError ? err.code : "SERVER_ERROR";
       setErrorMessage(errorMessageForCode(code));
-      setPageState(code === "AUTH_FAILED" ? "auth_failed" : "server_error");
+      setPageState("server_error");
     }
   }
 
-  const formDisabled = !isRetryable(pageState);
+  // The backend uses up the one-time state on the first submit, so no failure can be retried here.
+  const formDisabled = pageState !== "idle";
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-6 px-4 py-12 sm:px-6">
