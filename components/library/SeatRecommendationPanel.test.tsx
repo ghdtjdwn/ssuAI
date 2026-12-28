@@ -94,6 +94,27 @@ describe("SeatRecommendationPanel", () => {
     await screen.findByText(/이용 가능한 좌석이 없습니다/);
   });
 
+  it("shows an error with a retry, not 'no seats', when the request fails", async () => {
+    vi.mocked(getLibrarySeatRecommendations).mockRejectedValue(
+      new ApiError("CONNECTOR_TIMEOUT", "timed out", "trace-1", 504),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<SeatRecommendationPanel floor={2} />, { wrapper });
+      // The panel retries twice (1 s, then 2 s) before it reports the failure.
+      await vi.advanceTimersByTimeAsync(4_000);
+
+      const retry = await screen.findByRole("button", { name: "다시 시도" });
+      expect(screen.queryByText(/이용 가능한 좌석이 없습니다/)).not.toBeInTheDocument();
+
+      vi.mocked(getLibrarySeatRecommendations).mockResolvedValue(response([seat()]));
+      fireEvent.click(retry);
+      expect(await screen.findByText("A-12")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("renders recommended seats with room name and attribute tags", async () => {
     vi.mocked(getLibrarySeatRecommendations).mockResolvedValue(response([seat()]));
 

@@ -7,6 +7,7 @@ import { Armchair } from "lucide-react";
 
 import { LibraryLoginModal } from "@/components/library/LibraryLoginModal";
 import { ReservationConfirmModal } from "@/components/library/ReservationConfirmModal";
+import { ErrorState, getErrorStateDetails } from "@/components/shared/ErrorState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -49,7 +50,7 @@ export function SeatRecommendationPanel({
   const [preparingId, setPreparingId] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["library", "recommendations", floor],
     queryFn: () => getLibrarySeatRecommendations(floor),
     staleTime: 30_000,
@@ -61,6 +62,7 @@ export function SeatRecommendationPanel({
   const recommendations = data?.recommendations;
 
   const needsAuth = error instanceof ApiError && error.code === "LIBRARY_SESSION_REQUIRED";
+  const errorState = getErrorStateDetails(error);
 
   async function handleReserve(externalSeatId: number) {
     setErrorMessage(null);
@@ -100,6 +102,18 @@ export function SeatRecommendationPanel({
         </Button>
         {showLoginModal ? <LibraryLoginModal onClose={() => setShowLoginModal(false)} /> : null}
       </div>
+    );
+  }
+
+  if (errorState && !data) {
+    return (
+      <ErrorState
+        code={errorState.code}
+        message={errorState.message}
+        traceId={errorState.traceId}
+        onRetry={() => void refetch()}
+        className="mt-2"
+      />
     );
   }
 
