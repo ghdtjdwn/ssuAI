@@ -5,7 +5,8 @@ export const metadata: Metadata = {
   description: "ssuAI가 처리하는 개인정보의 항목, 목적, 보유 기간과 국외 이전",
 };
 
-const EFFECTIVE_DATE = "2026년 12월 17일";
+const NOTICE_DATE = "2026년 12월 28일";
+const EFFECTIVE_DATE = "2027년 1월 4일";
 const CONTACT_EMAIL = "seongjuice999@gmail.com";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -55,7 +56,9 @@ export default function PrivacyPage() {
           ssuAI(이하 &ldquo;서비스&rdquo;)는 「개인정보 보호법」에 따라 이용자의 개인정보를 다음과 같이
           처리합니다. 서비스는 숭실대학교가 운영하지 않는 비공식 서비스입니다.
         </p>
-        <p className="text-[12.5px] text-subtle">시행일: {EFFECTIVE_DATE}</p>
+        <p className="text-[12.5px] text-subtle">
+          공고일: {NOTICE_DATE} · 시행일: {EFFECTIVE_DATE} (바뀌는 내용은 8번 항목에 있습니다)
+        </p>
       </header>
 
       <Section title="1. 처리하는 개인정보 항목">
@@ -89,7 +92,12 @@ export default function PrivacyPage() {
             ],
           ]}
         />
-        <p>다음 정보는 저장하지 않습니다.</p>
+        <p>
+          챗봇은 이어서 볼 수 있도록 가장 최근 대화를 이용자의 브라우저에도 저장합니다. 질문과 답변을 합해 최대
+          100개이며, 성적처럼 조회 결과가 담긴 답변도 포함됩니다. 로그아웃하거나 &lsquo;새 대화&rsquo;를 누르면
+          지워집니다. 여러 사람이 쓰는 기기에서는 이용을 마친 뒤 꼭 로그아웃해 주세요.
+        </p>
+        <p>다음 정보는 서버에 저장하지 않습니다.</p>
         <ul className="list-disc space-y-1 pl-5">
           <li>학교 시스템 비밀번호. 로그인할 때 일시적으로만 사용합니다.</li>
           <li>
@@ -232,6 +240,10 @@ export default function PrivacyPage() {
 
       <Section title="8. 변경">
         <p>이 방침이 바뀌면 시행 7일 전에 서비스 화면으로 알립니다.</p>
+        <p>
+          2027년 1월 4일부터 챗봇 대화를 브라우저에 저장한다는 설명을 1번 항목에 넣습니다. 이전 방침에 빠져 있던
+          설명을 더한 것이며, 저장하는 방식은 바뀌지 않았습니다.
+        </p>
         <p>
           2026년 12월 17일에 성적·채플·장학·졸업 요건의 조회 결과를 임시로 보관하는 시간을 약 10분에서 약 1시간으로
           늘렸습니다. 이 변경은 7일 전에 미리 알리지 못하고 시행 당일에 안내했습니다. 시간표는 기존과 같이 약 1시간 보관합니다.
